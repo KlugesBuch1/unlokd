@@ -2,7 +2,7 @@ use eframe::egui::{self, Color32};
 use egui_lucide::Lucide;
 
 use super::UnlokdApp;
-use super::theme::{ACCENT, MUTED, TEXT};
+use super::theme::{ACCENT, ERROR, MUTED, TEXT};
 use crate::config::DelayBand;
 
 impl UnlokdApp {
@@ -48,7 +48,7 @@ impl UnlokdApp {
             ui.label(
                 egui::RichText::new(format!("Could not save settings. {err}"))
                     .size(13.0)
-                    .color(Color32::from_rgb(232, 120, 128)),
+                    .color(ERROR),
             );
         }
     }

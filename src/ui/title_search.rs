@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 
-use eframe::egui::{self, Color32};
+use eframe::egui::{self};
 use egui_lucide::Lucide;
 
 use super::UnlokdApp;
-use super::theme::{ACCENT, MUTED, TEXT};
+use super::theme::{ACCENT, ERROR, MUTED, TEXT};
 use crate::xbox::achievements::{UnlockStyle, fetch_unlock_style};
 use crate::xbox::titles::{CatalogPage, Title, TitleLookup, parse_title_id, single_title_id};
 
@@ -206,11 +206,7 @@ impl UnlokdApp {
         }
 
         if let Some(err) = &self.title_search.error {
-            ui.label(
-                egui::RichText::new(err)
-                    .size(14.0)
-                    .color(Color32::from_rgb(232, 120, 128)),
-            );
+            ui.label(egui::RichText::new(err).size(14.0).color(ERROR));
             ui.add_space(8.0);
         }
 
@@ -710,11 +706,7 @@ fn detail_panel(
                             ui.label(egui::RichText::new(style.label()).size(15.0).color(TEXT));
                         }
                         Some(KindState::Failed(message)) => {
-                            ui.label(
-                                egui::RichText::new(message)
-                                    .size(13.0)
-                                    .color(Color32::from_rgb(232, 120, 128)),
-                            );
+                            ui.label(egui::RichText::new(message).size(13.0).color(ERROR));
                         }
                         None if loading => {
                             ui.horizontal(|ui| {

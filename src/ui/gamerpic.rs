@@ -1,12 +1,11 @@
 use std::future::Future;
 use std::path::{Path, PathBuf};
 
-use eframe::egui::{self, Color32};
+use eframe::egui::{self};
 
 use super::UnlokdApp;
-use super::theme::{ACCENT, MUTED, TEXT};
+use super::theme::{ACCENT, ERROR, MUTED, TEXT};
 
-const ERROR: Color32 = Color32::from_rgb(232, 120, 128);
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 
 struct FoundPic {

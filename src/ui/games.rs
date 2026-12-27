@@ -1,9 +1,9 @@
-use eframe::egui::{self, Color32};
+use eframe::egui::{self};
 use egui_lucide::Lucide;
 
 use super::UnlokdApp;
 use super::home::AuthState;
-use super::theme::{ACCENT, MUTED, TEXT};
+use super::theme::{ACCENT, ERROR, MUTED, TEXT};
 use crate::xbox::titles::{GameFilter, Title, TitlesList};
 
 const MIN_CARD_W: f32 = 188.0;
@@ -52,11 +52,7 @@ impl UnlokdApp {
         }
 
         if let Some(err) = self.titles_error.clone() {
-            ui.label(
-                egui::RichText::new(err)
-                    .size(14.0)
-                    .color(Color32::from_rgb(232, 120, 128)),
-            );
+            ui.label(egui::RichText::new(err).size(14.0).color(ERROR));
             ui.add_space(10.0);
             if toolbar_button(ui, "Retry", 32.0).clicked() {
                 let ctx = ui.ctx().clone();

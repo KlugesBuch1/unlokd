@@ -1,12 +1,10 @@
 use eframe::egui::{self, Color32};
 
 use super::UnlokdApp;
-use super::theme::{ACCENT, MUTED, TEXT};
+use super::theme::{ACCENT, ERROR, MUTED, TEXT};
 use crate::xbox::achievements::ProgressStatus;
 use crate::xbox::queue::{UnlockQueue, build_queue, load_queue, save_queue};
 use crate::xbox::titles::parse_title_id;
-
-const ERROR: Color32 = Color32::from_rgb(232, 120, 128);
 
 struct ActiveWait {
     id: String,

@@ -1,7 +1,7 @@
 use eframe::egui;
 
 use super::UnlokdApp;
-use super::theme::{ACCENT, MUTED, TEXT};
+use super::theme::{ACCENT, ERROR, MUTED, TEXT};
 use crate::xbox::profile::PersonResponse;
 
 pub(super) enum AuthUpdate {
@@ -146,11 +146,7 @@ fn show_profile(
 
         ui.add_space(32.0);
         if let Some(err) = error {
-            ui.label(
-                egui::RichText::new(err)
-                    .size(14.0)
-                    .color(egui::Color32::from_rgb(232, 120, 128)),
-            );
+            ui.label(egui::RichText::new(err).size(14.0).color(ERROR));
             ui.add_space(10.0);
         }
         if loading {

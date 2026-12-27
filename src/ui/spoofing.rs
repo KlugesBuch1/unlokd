@@ -5,7 +5,7 @@ use egui_lucide::Lucide;
 
 use super::UnlokdApp;
 use super::home::AuthState;
-use super::theme::{ACCENT, MUTED, TEXT};
+use super::theme::{ACCENT, ERROR, MUTED, TEXT, WARN};
 use crate::auth::XboxAuthorization;
 use crate::xbox::presence::{HeartbeatControl, HeartbeatNote, HeartbeatSession, spawn_heartbeat};
 use crate::xbox::titles::{Title, parse_title_id};
@@ -122,11 +122,7 @@ impl UnlokdApp {
 
         if let Some(err) = &self.spoof.error {
             ui.add_space(12.0);
-            ui.label(
-                egui::RichText::new(err)
-                    .size(13.0)
-                    .color(Color32::from_rgb(232, 120, 128)),
-            );
+            ui.label(egui::RichText::new(err).size(13.0).color(ERROR));
         }
 
         let ctx = ui.ctx().clone();
@@ -243,27 +239,21 @@ impl UnlokdApp {
                 format!("Spoof HTTP {code}")
             };
             let color = if prompt {
-                Color32::from_rgb(232, 186, 96)
+                WARN
             } else if ok {
                 TEXT
             } else {
-                Color32::from_rgb(232, 120, 128)
+                ERROR
             };
             return Some((text, color));
         }
         if prompt {
-            return Some((
-                "Open the Xbox app to spoof this game.".into(),
-                Color32::from_rgb(232, 186, 96),
-            ));
+            return Some(("Open the Xbox app to spoof this game.".into(), WARN));
         }
         if self.spoof.live {
             return Some(("Spoofing…".into(), MUTED));
         }
-        self.spoof
-            .error
-            .as_ref()
-            .map(|err| (err.clone(), Color32::from_rgb(232, 120, 128)))
+        self.spoof.error.as_ref().map(|err| (err.clone(), ERROR))
     }
 
     fn queue_xbox_app_check(&mut self, ctx: egui::Context) {

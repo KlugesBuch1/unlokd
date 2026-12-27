@@ -1,13 +1,11 @@
 use std::collections::HashMap;
 
-use eframe::egui::{self, Color32};
+use eframe::egui::{self};
 
 use super::UnlokdApp;
-use super::theme::{ACCENT, MUTED, TEXT};
+use super::theme::{ACCENT, ERROR, MUTED, TEXT};
 use crate::xbox::stats::{StatWriteStatus, UserStat};
 use crate::xbox::titles::{Title, parse_title_id, single_title_id};
-
-const ERROR: Color32 = Color32::from_rgb(232, 120, 128);
 
 struct LoadedStats {
     stats: Vec<UserStat>,

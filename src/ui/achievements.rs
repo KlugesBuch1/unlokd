@@ -4,14 +4,12 @@ use eframe::egui::{self, Color32};
 use egui_lucide::Lucide;
 
 use super::UnlokdApp;
-use super::theme::{ACCENT, MUTED, TEXT};
+use super::theme::{ACCENT, ERROR, MUTED, TEXT, WARN};
 use crate::xbox::achievements::{
     Achievement, ProgressState, ProgressStatus, TitleAchievements, UnlockStyle,
 };
 use crate::xbox::titles::{Title, TitleLookup, parse_title_id, single_title_id};
 
-const ERROR: Color32 = Color32::from_rgb(232, 120, 128);
-const WARN: Color32 = Color32::from_rgb(232, 186, 96);
 const PARTIAL_NOTE: &str = "This game is only partially supported. Unlock is disabled for achievements that are not supported yet.";
 const CARD_H: f32 = 76.0;
 const CARD_GAP: f32 = 8.0;
