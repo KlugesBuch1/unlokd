@@ -45,4 +45,4 @@ Templates are largely the work of [ethanwp28](https://github.com/ethanwp28).
 
 ## License
 
-unlokd is [GPL-3.0](LICENSE). Contributions are licensed under the same terms.
+unlokd is [MIT](LICENSE) licensed. Contributions are licensed under the same terms.

@@ -3,7 +3,7 @@ name = "unlokd"
 version = "1.0.0"
 edition = "2024"
 authors = ["KlugesBuch1"]
-license = "GPL-3.0"
+license = "MIT"
 repository = "https://github.com/KlugesBuch1/unlokd"
 
 [lib]

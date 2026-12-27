@@ -100,4 +100,4 @@ The app is at `target\release\unlokd.exe`.
 
 ## License
 
-[GPL-3.0](LICENSE)
+[MIT](LICENSE)
