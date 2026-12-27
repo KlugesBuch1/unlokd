@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
@@ -178,7 +178,17 @@ impl AppConfig {
 pub fn unlokd_dir() -> Result<PathBuf, Error> {
     let dirs = directories::UserDirs::new().ok_or(Error::NoDocuments)?;
     let docs = dirs.document_dir().ok_or(Error::NoDocuments)?;
-    Ok(docs.join("unlokd"))
+    Ok(adopt_old_dir(docs))
+}
+
+// Before the rename the folder was `kilog`. It holds the session and the queue.
+fn adopt_old_dir(docs: &Path) -> PathBuf {
+    let dir = docs.join("unlokd");
+    let old = docs.join("kilog");
+    if !dir.exists() && old.is_dir() && std::fs::rename(&old, &dir).is_err() {
+        return old;
+    }
+    dir
 }
 
 pub fn config_path() -> Result<PathBuf, Error> {
@@ -193,7 +203,31 @@ pub fn events_dir() -> Result<PathBuf, Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppConfig, DelayRandomize, randomize_delay_with};
+    use super::{AppConfig, DelayRandomize, adopt_old_dir, randomize_delay_with};
+
+    #[test]
+    fn old_folder_moves_once_and_never_overwrites() {
+        let docs = std::env::temp_dir().join(format!("unlokd-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(docs.join("kilog")).unwrap();
+        std::fs::write(docs.join("kilog/session.json"), "old").unwrap();
+
+        let dir = adopt_old_dir(&docs);
+        assert_eq!(dir, docs.join("unlokd"));
+        assert_eq!(
+            std::fs::read_to_string(dir.join("session.json")).unwrap(),
+            "old"
+        );
+        assert!(!docs.join("kilog").exists());
+
+        std::fs::create_dir_all(docs.join("kilog")).unwrap();
+        std::fs::write(docs.join("kilog/session.json"), "stale").unwrap();
+        let dir = adopt_old_dir(&docs);
+        assert_eq!(
+            std::fs::read_to_string(dir.join("session.json")).unwrap(),
+            "old"
+        );
+        std::fs::remove_dir_all(docs).unwrap();
+    }
 
     #[test]
     fn missing_settings_stay_off() {
