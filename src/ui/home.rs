@@ -1,6 +1,6 @@
 use eframe::egui;
 
-use super::KilogApp;
+use super::UnlokdApp;
 use super::theme::{ACCENT, MUTED, TEXT};
 use crate::xbox::profile::PersonResponse;
 
@@ -21,7 +21,7 @@ pub(super) enum AuthState {
     },
 }
 
-impl KilogApp {
+impl UnlokdApp {
     pub(super) fn home_page(&mut self, ui: &mut egui::Ui) {
         let signed_in = self.token.is_some();
         ui.allocate_ui_with_layout(

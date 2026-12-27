@@ -1,11 +1,11 @@
 use eframe::egui::{self, Color32};
 use egui_lucide::Lucide;
 
-use super::KilogApp;
+use super::UnlokdApp;
 use super::theme::{ACCENT, MUTED, TEXT};
 use crate::config::DelayBand;
 
-impl KilogApp {
+impl UnlokdApp {
     pub(super) fn settings_form(&mut self, ui: &mut egui::Ui) {
         ui.set_max_width(640.0);
         ui.spacing_mut().item_spacing.y = 8.0;

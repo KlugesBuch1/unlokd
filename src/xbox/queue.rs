@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::config::kilog_dir;
+use crate::config::unlokd_dir;
 use crate::error::Error;
 use crate::xbox::achievements::TitleAchievements;
 
@@ -35,7 +35,7 @@ impl UnlockQueue {
 }
 
 pub fn queue_path() -> Result<std::path::PathBuf, Error> {
-    Ok(kilog_dir()?.join("queue.json"))
+    Ok(unlokd_dir()?.join("queue.json"))
 }
 
 pub fn load_queue() -> Result<Option<UnlockQueue>, Error> {

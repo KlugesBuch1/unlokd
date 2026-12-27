@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use eframe::egui::{self, Color32};
 use egui_lucide::Lucide;
 
-use super::KilogApp;
+use super::UnlokdApp;
 use super::theme::{ACCENT, MUTED, TEXT};
 use crate::xbox::achievements::{UnlockStyle, fetch_unlock_style};
 use crate::xbox::titles::{CatalogPage, Title, TitleLookup, parse_title_id, single_title_id};
@@ -132,7 +132,7 @@ impl TitleSearch {
     }
 }
 
-impl KilogApp {
+impl UnlokdApp {
     pub(super) fn title_search_page(&mut self, ui: &mut egui::Ui) {
         let mut submit = false;
         let mut more = false;

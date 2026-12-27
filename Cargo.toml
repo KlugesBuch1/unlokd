@@ -1,17 +1,17 @@
 [package]
-name = "kilog"
+name = "unlokd"
 version = "1.0.0"
 edition = "2024"
 authors = ["KlugesBuch1"]
 license = "GPL-3.0"
-repository = "https://github.com/KlugesBuch1/kilog"
+repository = "https://github.com/KlugesBuch1/unlokd"
 
 [lib]
-name = "kilog"
+name = "unlokd"
 path = "src/lib.rs"
 
 [[bin]]
-name = "kilog"
+name = "unlokd"
 path = "src/main.rs"
 
 [dependencies]

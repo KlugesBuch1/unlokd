@@ -10,7 +10,7 @@ const FALLBACK_CLIENT_ID: &str = "000000004c12ae6f";
 pub async fn request_wam_token(hwnd: isize) -> Result<MicrosoftOAuthResponse, Error> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     std::thread::Builder::new()
-        .name("kilog-wam".into())
+        .name("unlokd-wam".into())
         .spawn(move || {
             let _ = tx.send(request_on_sta(hwnd));
         })

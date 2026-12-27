@@ -236,7 +236,7 @@ pub(crate) fn oauth_failure(err: crate::auth::models::MicrosoftOAuthError) -> Er
 }
 
 pub(crate) fn resolve_client_id(explicit: &str) -> String {
-    if let Ok(from_env) = std::env::var("KILOG_OAUTH_CLIENT_ID") {
+    if let Ok(from_env) = std::env::var("UNLOKD_OAUTH_CLIENT_ID") {
         let from_env = from_env.trim();
         if !from_env.is_empty() {
             return from_env.to_owned();

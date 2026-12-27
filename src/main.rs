@@ -2,10 +2,10 @@
 use clap::Parser;
 use eframe::egui;
 
-use kilog::ui::Boot;
+use unlokd::ui::Boot;
 
 #[derive(Parser)]
-#[command(name = "kilog")]
+#[command(name = "unlokd")]
 struct Args {
     #[arg(long)]
     dev_mock: bool,
@@ -22,14 +22,14 @@ fn main() -> anyhow::Result<()> {
         .init();
 
     let args = Args::parse();
-    let config = kilog::config::AppConfig::load()?;
-    let path = kilog::config::config_path()?;
+    let config = unlokd::config::AppConfig::load()?;
+    let path = unlokd::config::config_path()?;
     tracing::info!(path = %path.display(), ?config, "config loaded");
 
     let boot = if args.dev_mock || args.fast_boot {
         Boot::Mock
     } else {
-        match kilog::auth::load_refresh_token() {
+        match unlokd::auth::load_refresh_token() {
             Ok(Some(refresh)) => Boot::Restore(refresh),
             Ok(None) => Boot::Interactive,
             Err(err) => {
@@ -41,14 +41,14 @@ fn main() -> anyhow::Result<()> {
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
-        .thread_name("kilog")
+        .thread_name("unlokd")
         .build()?;
     let handle = runtime.handle().clone();
     let _guard = runtime.enter();
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("kilog")
+            .with_title("unlokd")
             .with_icon(app_icon())
             .with_decorations(false)
             .with_inner_size([1120.0, 740.0])
@@ -58,9 +58,13 @@ fn main() -> anyhow::Result<()> {
     };
 
     eframe::run_native(
-        "kilog",
+        "unlokd",
         options,
-        Box::new(move |cc| Ok(Box::new(kilog::ui::KilogApp::new(cc, handle, config, boot)))),
+        Box::new(move |cc| {
+            Ok(Box::new(unlokd::ui::UnlokdApp::new(
+                cc, handle, config, boot,
+            )))
+        }),
     )?;
 
     Ok(())

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::config::kilog_dir;
+use crate::config::unlokd_dir;
 use crate::error::Error;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -9,7 +9,7 @@ struct SessionFile {
 }
 
 fn session_path() -> Result<std::path::PathBuf, Error> {
-    Ok(kilog_dir()?.join("session.json"))
+    Ok(unlokd_dir()?.join("session.json"))
 }
 
 pub fn load_refresh_token() -> Result<Option<String>, Error> {

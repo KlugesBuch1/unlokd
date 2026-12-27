@@ -1,6 +1,6 @@
 use eframe::egui::{self, Color32};
 
-use super::KilogApp;
+use super::UnlokdApp;
 use super::theme::{ACCENT, MUTED, TEXT};
 use crate::xbox::achievements::ProgressStatus;
 use crate::xbox::queue::{UnlockQueue, build_queue, load_queue, save_queue};
@@ -85,7 +85,7 @@ impl AutoUnlock {
     }
 }
 
-impl KilogApp {
+impl UnlokdApp {
     pub(super) fn auto_unlock_page(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             let gap = 8.0;

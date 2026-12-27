@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Color32};
 use egui_lucide::Lucide;
 
-use super::KilogApp;
+use super::UnlokdApp;
 use super::home::AuthState;
 use super::theme::{ACCENT, MUTED, TEXT};
 use crate::auth::XboxAuthorization;
@@ -76,7 +76,7 @@ impl SpoofState {
     }
 }
 
-impl KilogApp {
+impl UnlokdApp {
     pub(super) fn spoofing_page(&mut self, ui: &mut egui::Ui) {
         if self.spoof.live {
             ui.ctx().request_repaint_after(Duration::from_millis(200));

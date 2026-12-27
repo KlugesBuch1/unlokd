@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use eframe::egui::{self, Color32};
 
-use super::KilogApp;
+use super::UnlokdApp;
 use super::theme::{ACCENT, MUTED, TEXT};
 use crate::xbox::stats::{StatWriteStatus, UserStat};
 use crate::xbox::titles::{Title, parse_title_id, single_title_id};
@@ -82,7 +82,7 @@ impl StatsPage {
     }
 }
 
-impl KilogApp {
+impl UnlokdApp {
     pub(super) fn stats_page(&mut self, ui: &mut egui::Ui) {
         if self.stats_page.loading || self.stats_page.writing.is_some() {
             ui.ctx().request_repaint();

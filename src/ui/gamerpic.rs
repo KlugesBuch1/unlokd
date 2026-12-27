@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Color32};
 
-use super::KilogApp;
+use super::UnlokdApp;
 use super::theme::{ACCENT, MUTED, TEXT};
 
 const ERROR: Color32 = Color32::from_rgb(232, 120, 128);
@@ -73,7 +73,7 @@ impl GamerpicPage {
     }
 }
 
-impl KilogApp {
+impl UnlokdApp {
     pub(super) fn gamerpic_page(&mut self, ui: &mut egui::Ui) {
         if self.gamerpic.busy != Busy::Idle {
             ui.ctx().request_repaint();

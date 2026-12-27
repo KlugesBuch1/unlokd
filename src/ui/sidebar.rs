@@ -1,12 +1,17 @@
 use eframe::egui::{self, Color32};
 
-use super::KilogApp;
+use super::UnlokdApp;
 use super::page::Page;
 use super::theme::{ACCENT, ACTIVE_ICON, MUTED, RADIUS, TEXT};
 
-impl KilogApp {
+impl UnlokdApp {
     pub(super) fn sidebar(&mut self, ui: &mut egui::Ui) {
-        ui.label(egui::RichText::new("kilog").size(20.0).strong().color(TEXT));
+        ui.label(
+            egui::RichText::new("unlokd")
+                .size(20.0)
+                .strong()
+                .color(TEXT),
+        );
         ui.add_space(24.0);
         ui.spacing_mut().item_spacing.y = 6.0;
 

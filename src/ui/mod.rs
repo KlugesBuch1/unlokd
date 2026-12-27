@@ -46,7 +46,7 @@ enum RestoreUpdate {
     Failed(String),
 }
 
-pub struct KilogApp {
+pub struct UnlokdApp {
     runtime: tokio::runtime::Handle,
     page: Page,
     config: AppConfig,
@@ -81,7 +81,7 @@ pub struct KilogApp {
     events_sync_rx: Option<tokio::sync::oneshot::Receiver<Result<(), String>>>,
 }
 
-impl KilogApp {
+impl UnlokdApp {
     pub fn new(
         cc: &eframe::CreationContext<'_>,
         runtime: tokio::runtime::Handle,
@@ -449,7 +449,7 @@ impl KilogApp {
     }
 }
 
-impl eframe::App for KilogApp {
+impl eframe::App for UnlokdApp {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         let [r, g, b, a] = CANVAS.to_array();
         [
@@ -543,7 +543,7 @@ fn event_drop_overlay(ctx: &egui::Context) {
     );
 }
 
-impl KilogApp {
+impl UnlokdApp {
     fn take_dropped_templates(&mut self, ctx: &egui::Context) {
         let files = ctx.input(|input| input.raw.dropped_files.clone());
         if files.is_empty() {

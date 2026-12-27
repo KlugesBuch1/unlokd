@@ -12,7 +12,7 @@ use crate::xbox::achievements::ProgressStatus;
 const COLLECTOR_URL: &str = "https://v10.events.data.microsoft.com/OneCollector/1.0/";
 const EVENTS_LIST_URL: &str =
     "https://api.github.com/repos/Achievement-Labs/achievement-labs/contents/Events?ref=main";
-const USER_AGENT: &str = "kilog";
+const USER_AGENT: &str = "unlokd";
 const MANIFEST_FILE: &str = ".manifest.json";
 
 struct Database {

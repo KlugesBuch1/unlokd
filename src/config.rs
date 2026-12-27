@@ -175,18 +175,18 @@ impl AppConfig {
     }
 }
 
-pub fn kilog_dir() -> Result<PathBuf, Error> {
+pub fn unlokd_dir() -> Result<PathBuf, Error> {
     let dirs = directories::UserDirs::new().ok_or(Error::NoDocuments)?;
     let docs = dirs.document_dir().ok_or(Error::NoDocuments)?;
-    Ok(docs.join("kilog"))
+    Ok(docs.join("unlokd"))
 }
 
 pub fn config_path() -> Result<PathBuf, Error> {
-    Ok(kilog_dir()?.join("config.json"))
+    Ok(unlokd_dir()?.join("config.json"))
 }
 
 pub fn events_dir() -> Result<PathBuf, Error> {
-    let dir = kilog_dir()?.join("events");
+    let dir = unlokd_dir()?.join("events");
     std::fs::create_dir_all(&dir)?;
     Ok(dir)
 }

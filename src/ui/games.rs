@@ -1,7 +1,7 @@
 use eframe::egui::{self, Color32};
 use egui_lucide::Lucide;
 
-use super::KilogApp;
+use super::UnlokdApp;
 use super::home::AuthState;
 use super::theme::{ACCENT, MUTED, TEXT};
 use crate::xbox::titles::{GameFilter, Title, TitlesList};
@@ -10,7 +10,7 @@ const MIN_CARD_W: f32 = 188.0;
 const GAP: f32 = 12.0;
 const MOCK_AUTHORIZATION: &str = "XBL3.0 x=dev;mock";
 
-impl KilogApp {
+impl UnlokdApp {
     pub(super) fn games_page(&mut self, ui: &mut egui::Ui) {
         let mut refresh = false;
         ui.horizontal(|ui| {

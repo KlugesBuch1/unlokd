@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use eframe::egui::{self, Color32};
 use egui_lucide::Lucide;
 
-use super::KilogApp;
+use super::UnlokdApp;
 use super::theme::{ACCENT, MUTED, TEXT};
 use crate::xbox::achievements::{
     Achievement, ProgressState, ProgressStatus, TitleAchievements, UnlockStyle,
@@ -204,7 +204,7 @@ impl AchievementPage {
     }
 }
 
-impl KilogApp {
+impl UnlokdApp {
     pub(super) fn achievements_page(&mut self, ui: &mut egui::Ui) {
         if self.achievements_page.unlocking.is_some() {
             ui.ctx().request_repaint();

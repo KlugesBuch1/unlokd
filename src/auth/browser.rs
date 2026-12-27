@@ -29,7 +29,7 @@ pub fn capture_code(url: &str) -> Result<String, Error> {
     let (tx, rx) = mpsc::channel();
     let url = url.to_owned();
     std::thread::Builder::new()
-        .name("kilog-signin".into())
+        .name("unlokd-signin".into())
         .spawn(move || {
             let _ = tx.send(sign_in_window(&url));
         })
@@ -83,7 +83,7 @@ fn create_window() -> Result<HWND, Error> {
     unsafe {
         let instance = GetModuleHandleW(None)
             .map_err(|err| Error::OAuth(format!("could not open the sign-in window: {err}")))?;
-        let class_name = w!("KilogSignIn");
+        let class_name = w!("UnlokdSignIn");
         let cursor = LoadCursorW(None, IDC_ARROW)
             .map_err(|err| Error::OAuth(format!("could not open the sign-in window: {err}")))?;
         let class = WNDCLASSW {
