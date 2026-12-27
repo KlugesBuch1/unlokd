@@ -1,100 +1,103 @@
 <p align="center">
-  <img src="docs/assets/logo.png" alt="kilog" width="128">
+  <img src="docs/assets/logo.png" alt="unlokd logo: a crab whose shell is an open padlock" width="140">
 </p>
 
-<h1 align="center">kilog</h1>
+<h1 align="center">unlokd</h1>
 
 <p align="center">
-  Open-source achievement unlocker for Xbox and PC games.<br>
-  Auto unlock, stat editing, and spoofing, on Windows, Android, and iOS.
-</p>
-
-<p align="center">
-  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/built_with-Rust-EC3D78?style=flat-square" alt="Built with Rust"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-EC3D78?style=flat-square" alt="GPL-3.0-only"></a>
-  <a href="https://github.com/KlugesBuch1/kilog/stargazers"><img src="https://img.shields.io/github/stars/KlugesBuch1/kilog?style=flat-square&color=EC3D78" alt="GitHub stars"></a>
-  <a href="https://github.com/KlugesBuch1/kilog/releases"><img src="https://img.shields.io/badge/platforms-Windows%20%C2%B7%20Android%20%C2%B7%20iOS-EC3D78?style=flat-square" alt="Windows, Android, and iOS"></a>
+  Achievement unlocker for Xbox and PC games.<br>
+  Free, open source, and written in Rust.
 </p>
 
 <p align="center">
-  <a href="#features">Features</a>
+  <a href="https://github.com/KlugesBuch1/unlokd/releases">Download</a>
   &nbsp;·&nbsp;
-  <a href="#event-based-games">Event-based games</a>
+  <a href="#build-from-source">Build</a>
   &nbsp;·&nbsp;
-  <a href="#settings">Settings</a>
-  &nbsp;·&nbsp;
-  <a href="#build">Build</a>
+  <a href="#faq">FAQ</a>
   &nbsp;·&nbsp;
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-Unlocking achievements outside normal play can violate the Xbox terms of service and put the account at risk.
+> [!WARNING]
+> Unlocking achievements outside normal play can break the Xbox terms of service and put your account at risk. Use it at your own risk.
 
-## Features
+## What it does
 
-| Page | What it does |
-| --- | --- |
-| Home | Sign in with Microsoft. A saved session signs you back in. Anonymous mode hides your gamertag, gamerpic, and XUID. |
-| Games | Browse the games on your account, search the list, and filter by completion. |
-| Achievements | Open a title, filter its achievements, and unlock them from their cards or all at once. |
-| Stats Editor | Load a title by Title ID and edit its stats. |
-| Auto Unlock | Build a queue from a reference gamertag, set delays and skips, and unlock while that game is spoofed. The Xbox PC app has to be open and signed in, or spoofing fails. |
-| Spoofing | Spoof played time for a title. The Xbox PC app has to be open and signed in. |
-| Title search | Search any Xbox One, Xbox Series, or PC game by name or Title ID. |
-| Gamerpic Downloader | Look up a gamertag and save its gamerpic to Downloads. |
-| Settings | Region, spoofing, anonymous mode, and unlock delays. |
+- **Unlock achievements** one at a time, or a whole game at once.
+- **Auto unlock** a game over time. unlokd follows the order and timing of a gamertag you pick, with delays and skips you control.
+- **Edit stats** for a title.
+- **Spoof played time** for a title.
+- **Search** any Xbox One, Xbox Series or PC game by name or Title ID.
+- **Save gamerpics** from any gamertag.
 
-## Event-based games
+## Get started
 
-Xbox titles unlock in one of two ways. Title-based games unlock through the achievements service. Event-based games unlock only when Xbox receives a specific event for that achievement.
+You need Windows. Spoofing and auto unlock also need the Xbox PC app, open and signed in.
 
-Event-based games need to be mapped by hand, by sniffing traffic, dumping games, or guessing the patterns. That work is ridiculously tedious, which is why some games are not available yet.
+1. Download unlokd from [Releases](https://github.com/KlugesBuch1/unlokd/releases), or [build it](#build-from-source).
+2. Open it and sign in with your Microsoft account.
+3. Pick a game under **Games** and unlock from there.
 
-On startup, kilog fetches the current event catalog into `Documents\kilog\events`. An event-based title can be unlocked only when both the template and its `Data.json` entry are present.
+**Unlock All** is hidden until you turn it on in **Settings**.
 
-Some templates cover only part of a list. A title with no template, or a template with no catalog entry, cannot be unlocked.
+## Which games work
 
-Event templates are largely the work of [ethanwp28](https://github.com/ethanwp28).
+| Type | How it unlocks | Supported |
+| --- | --- | --- |
+| Title-based | Through the Xbox achievements service | Yes |
+| Event-based | Only when Xbox receives the right event for that achievement | If the game has been mapped |
+
+Event-based games are mapped by hand, which is slow, so some are missing or only partly covered. unlokd downloads the latest [event list](https://github.com/Achievement-Labs/achievement-labs) every time it starts. Most of the templates are the work of [ethanwp28](https://github.com/ethanwp28).
 
 ## Settings
 
-| Option | What it does |
+| Setting | What it does |
 | --- | --- |
-| Force region | When on, Xbox requests use `en-US`. When off, they use the Windows locale. |
-| Spoof games while on achievements page | Spoofs the opened game while on said page. |
-| Enable Unlock All | Shows **Unlock All** on the achievements page, which unlocks every locked achievement of the open game. |
-| Anonymous mode | Hides your gamertag, gamerpic, and XUID on Home. |
-| Randomize delays | Each tier can be turned on and sets its own range. Delays over 1 minute, 10 minutes, or 1 hour are shifted up or down by a random amount in that range. Delays over 5 hours are replaced by a random time inside the range. |
+| Force region | Sends requests as `en-US`. When off, uses your Windows language. |
+| Spoof games while on achievements page | Shows you as playing the game you have open. |
+| Enable Unlock All | Adds a button that unlocks everything left in a game. |
+| Anonymous mode | Hides your gamertag, gamerpic and XUID on Home. |
+| Randomize delays | Varies auto unlock delays. Delays over 1 minute, 10 minutes or 1 hour are shifted by a random amount. Delays over 5 hours are replaced by a random time in your range. |
 
-Auto Unlock also saves **Stop unlocking when spoofing fails** and **Use randomized delays** in `config.json`.
+## Your data
 
-## Data
-
-Session and settings live under `Documents\kilog`. `session.json` is a Microsoft refresh token. Keep that folder private.
+Everything is stored in `Documents\unlokd`:
 
 | File | Contents |
 | --- | --- |
-| `session.json` | Microsoft refresh token, so you stay signed in |
+| `session.json` | Your Microsoft sign-in token |
 | `config.json` | Settings |
-| `queue.json` | Auto unlock queue, so a stopped run can resume |
-| `events\` | Event catalog fetched on startup |
+| `queue.json` | The auto unlock queue, so a stopped run can resume |
+| `events\` | The downloaded event list |
 
-## Build
+**Never share `session.json`.** Anyone who has it can use your session.
 
-Install [Rust](https://rustup.rs/) with the MSVC toolchain, then:
+For spoofing, unlokd reads the Xbox PC app's sign-in token from that app's memory on your PC. The code is in [`src/xbox/app_token.rs`](src/xbox/app_token.rs). Antivirus software may flag this.
+
+## FAQ
+
+**Spoofing fails. Why?**
+Open the Xbox PC app, make sure you are signed in, and try again.
+
+**Why can't I unlock achievements in a game?**
+It is probably event-based and not mapped yet. See [Which games work](#which-games-work).
+
+**I used kilog. Do I have to set everything up again?**
+No. unlokd is the new name for kilog. On first start it moves `Documents\kilog` to `Documents\unlokd`, including your sign-in, settings and queue. Close kilog first.
+
+## Build from source
+
+Install [Rust](https://rustup.rs/) with the MSVC toolchain, then run:
 
 ```powershell
+git clone https://github.com/KlugesBuch1/unlokd
+cd unlokd
 cargo build --release
 ```
 
-The executable is `target\release\kilog.exe`.
-
-Spoofing and auto unlock need the Xbox PC app open and signed in.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+The app is at `target\release\unlokd.exe`.
 
 ## License
 
-[GPL-3.0](LICENSE). If you distribute kilog or a modified version, share the source under the same license.
+[GPL-3.0](LICENSE)
