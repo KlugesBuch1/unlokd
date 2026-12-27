@@ -1462,7 +1462,7 @@ fn paint_icon(ui: &egui::Ui, rect: egui::Rect, url: Option<&str>, unlocked: bool
         ui.painter().rect_filled(
             rect,
             egui::CornerRadius::same(super::theme::RADIUS),
-            Color32::from_rgba_unmultiplied(18, 19, 28, 120),
+            Color32::from_rgba_unmultiplied(20, 21, 26, 120),
         );
     }
 }

@@ -517,7 +517,7 @@ fn event_drop_overlay(ctx: &egui::Context) {
     painter.rect_filled(
         rect,
         egui::CornerRadius::ZERO,
-        egui::Color32::from_rgba_unmultiplied(18, 19, 28, 210),
+        egui::Color32::from_rgba_unmultiplied(20, 21, 26, 210),
     );
     painter.text(
         rect.center(),

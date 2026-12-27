@@ -5,17 +5,17 @@ use egui_lucide::Lucide;
 
 static TIME_FONT: AtomicBool = AtomicBool::new(false);
 
-pub const CANVAS: Color32 = Color32::from_rgb(0x12, 0x13, 0x1C);
-pub const SIDEBAR: Color32 = Color32::from_rgb(0x0E, 0x0F, 0x16);
-pub const CARD: Color32 = Color32::from_rgb(0x1E, 0x1F, 0x2E);
-pub const CARD_HOVER: Color32 = Color32::from_rgb(0x28, 0x2A, 0x3F);
-pub const CARD_RAISED: Color32 = Color32::from_rgb(0x34, 0x36, 0x50);
+pub const CANVAS: Color32 = Color32::from_rgb(0x14, 0x15, 0x1A);
+pub const SIDEBAR: Color32 = Color32::from_rgb(0x10, 0x11, 0x15);
+pub const CARD: Color32 = Color32::from_rgb(0x1C, 0x1D, 0x23);
+pub const CARD_HOVER: Color32 = Color32::from_rgb(0x26, 0x27, 0x2F);
+pub const CARD_RAISED: Color32 = Color32::from_rgb(0x30, 0x32, 0x3B);
 pub const BORDER: Color32 = Color32::from_rgba_premultiplied(22, 22, 22, 22);
 pub const CARD_BORDER: Color32 = Color32::from_rgba_premultiplied(15, 15, 15, 15);
 pub const ACTIVE_ICON: Color32 = Color32::WHITE;
-pub const TEXT: Color32 = Color32::from_rgb(0xE2, 0xE8, 0xF0);
-pub const MUTED: Color32 = Color32::from_rgb(0x94, 0xA3, 0xB8);
-pub const ACCENT: Color32 = Color32::from_rgb(0xEC, 0x3D, 0x78);
+pub const TEXT: Color32 = Color32::from_rgb(0xED, 0xEE, 0xF1);
+pub const MUTED: Color32 = Color32::from_rgb(0x9A, 0x9C, 0xA6);
+pub const ACCENT: Color32 = Color32::from_rgb(0xE0, 0x50, 0x2F);
 pub const ERROR: Color32 = Color32::from_rgb(232, 120, 128);
 pub const WARN: Color32 = Color32::from_rgb(232, 186, 96);
 pub const RADIUS: u8 = 10;
