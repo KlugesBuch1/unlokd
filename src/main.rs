@@ -9,8 +9,6 @@ use unlokd::ui::Boot;
 struct Args {
     #[arg(long)]
     dev_mock: bool,
-    #[arg(long)]
-    fast_boot: bool,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -26,7 +24,7 @@ fn main() -> anyhow::Result<()> {
     let path = unlokd::config::config_path()?;
     tracing::info!(path = %path.display(), ?config, "config loaded");
 
-    let boot = if args.dev_mock || args.fast_boot {
+    let boot = if args.dev_mock {
         Boot::Mock
     } else {
         match unlokd::auth::load_refresh_token() {
