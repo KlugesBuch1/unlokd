@@ -1,95 +1,12 @@
-use std::time::{Duration, Instant};
-
-use serde::Deserialize;
-
-use crate::auth::models::{MicrosoftOAuthError, OAuthParseError, parse_oauth_response};
+use crate::auth::models::{OAuthParseError, parse_oauth_response};
 use crate::error::Error;
 
 pub const DEFAULT_CLIENT_ID: &str = "000000004424da1f";
 
-const DEVICE_CODE_URL: &str = "https://login.live.com/oauth20_connect.srf";
 const AUTHORIZE_URL: &str = "https://login.live.com/oauth20_authorize.srf";
 const TOKEN_URL: &str = "https://login.live.com/oauth20_token.srf";
 const DESKTOP_REDIRECT: &str = "https://login.live.com/oauth20_desktop.srf";
 const SCOPE: &str = "service::user.auth.xboxlive.com::MBI_SSL";
-const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct DeviceCode {
-    pub user_code: String,
-    pub device_code: String,
-    #[serde(alias = "verification_url")]
-    pub verification_uri: String,
-    #[serde(default = "default_interval")]
-    pub interval: u64,
-}
-
-fn default_interval() -> u64 {
-    5
-}
-
-pub async fn request_device_code(client_id: &str) -> Result<DeviceCode, Error> {
-    let client_id = resolve_client_id(client_id);
-    let response = reqwest::Client::new()
-        .post(DEVICE_CODE_URL)
-        .form(&[
-            ("client_id", client_id.as_str()),
-            ("scope", SCOPE),
-            ("response_type", "device_code"),
-        ])
-        .send()
-        .await?
-        .text()
-        .await?;
-    match serde_json::from_str::<DeviceCode>(&response) {
-        Ok(code) => Ok(code),
-        Err(err) => Err(oauth_or_json(&response, err)),
-    }
-}
-
-pub async fn poll_device_token(
-    client_id: &str,
-    device_code: &str,
-    mut interval: u64,
-) -> Result<crate::auth::MicrosoftOAuthResponse, Error> {
-    if interval == 0 {
-        interval = default_interval();
-    }
-    let client_id = resolve_client_id(client_id);
-
-    let client = reqwest::Client::new();
-    let started = Instant::now();
-    loop {
-        tokio::time::sleep(Duration::from_secs(interval)).await;
-
-        let response = client
-            .post(TOKEN_URL)
-            .form(&[
-                ("client_id", client_id.as_str()),
-                ("device_code", device_code),
-                ("grant_type", DEVICE_GRANT),
-            ])
-            .send()
-            .await?
-            .text()
-            .await?;
-
-        match interpret_token_body(&response, interval)? {
-            PollStep::Token(mut token) => {
-                token.client_id = client_id.clone();
-                return Ok(token);
-            }
-            PollStep::Pending(next_interval) => interval = next_interval,
-            PollStep::Expired => {
-                return Err(Error::OAuth("device code expired before approval".into()));
-            }
-        }
-
-        if started.elapsed() > Duration::from_secs(60 * 30) {
-            return Err(Error::OAuth("device code expired before approval".into()));
-        }
-    }
-}
 
 pub fn authorization_url(client_id: &str) -> String {
     let client_id = resolve_client_id(client_id);
@@ -199,32 +116,6 @@ pub async fn refresh_token_grant(
     })?;
     token.client_id = client_id;
     Ok(token)
-}
-
-enum PollStep {
-    Token(crate::auth::MicrosoftOAuthResponse),
-    Pending(u64),
-    Expired,
-}
-
-fn interpret_token_body(body: &str, interval: u64) -> Result<PollStep, Error> {
-    match parse_oauth_response(body) {
-        Ok(token) => Ok(PollStep::Token(token)),
-        Err(OAuthParseError::OAuth(err)) => match err.error.as_str() {
-            "authorization_pending" => Ok(PollStep::Pending(interval)),
-            "slow_down" => Ok(PollStep::Pending(interval.saturating_add(5))),
-            "expired_token" => Ok(PollStep::Expired),
-            _ => Err(Error::OAuth(err.error_description.unwrap_or(err.error))),
-        },
-        Err(OAuthParseError::Json(err)) => Err(err.into()),
-    }
-}
-
-fn oauth_or_json(body: &str, json_err: serde_json::Error) -> Error {
-    match serde_json::from_str::<MicrosoftOAuthError>(body) {
-        Ok(err) => Error::OAuth(err.error_description.unwrap_or(err.error)),
-        Err(_) => json_err.into(),
-    }
 }
 
 pub(crate) fn oauth_failure(err: crate::auth::models::MicrosoftOAuthError) -> Error {

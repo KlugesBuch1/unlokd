@@ -12,13 +12,8 @@ pub(super) enum AuthUpdate {
 
 pub(super) enum AuthState {
     Disconnected,
-    Authenticating {
-        user_code: String,
-        verification_uri: String,
-    },
-    Authenticated {
-        profile: PersonResponse,
-    },
+    Authenticating,
+    Authenticated { profile: PersonResponse },
 }
 
 impl UnlokdApp {
@@ -45,20 +40,14 @@ impl UnlokdApp {
         } else {
             None
         };
-        let auth_note = match &self.auth {
-            AuthState::Authenticating {
-                user_code,
-                verification_uri,
-            } => Some((user_code.clone(), verification_uri.clone())),
-            _ => None,
-        };
+        let signing_in = matches!(self.auth, AuthState::Authenticating);
         let loading = self.profile_rx.is_some() || self.restoring;
         let error = self.profile_error.clone();
 
         show_profile(
             ui,
             profile.as_ref(),
-            auth_note.as_ref(),
+            signing_in,
             loading,
             error.as_deref(),
             self.config.anonymous_mode,
@@ -69,7 +58,7 @@ impl UnlokdApp {
 fn show_profile(
     ui: &mut egui::Ui,
     profile: Option<&PersonResponse>,
-    auth_note: Option<&(String, String)>,
+    signing_in: bool,
     loading: bool,
     error: Option<&str>,
     anonymous: bool,
@@ -172,37 +161,12 @@ fn show_profile(
             );
             ui.add_space(10.0);
         }
-        if let Some((user_code, verification_uri)) = auth_note {
+        if signing_in {
             ui.label(
-                egui::RichText::new(if user_code.is_empty() {
-                    "Complete sign-in in the window"
-                } else {
-                    "Waiting to sign in"
-                })
-                .size(16.0)
-                .color(TEXT),
+                egui::RichText::new("Complete sign-in in the window")
+                    .size(16.0)
+                    .color(TEXT),
             );
-            if !user_code.is_empty() {
-                ui.add_space(8.0);
-                ui.label(
-                    egui::RichText::new(user_code)
-                        .size(28.0)
-                        .strong()
-                        .color(ACCENT),
-                );
-                ui.add_space(6.0);
-                let link = ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(verification_uri)
-                            .size(14.0)
-                            .color(ACCENT),
-                    )
-                    .sense(egui::Sense::click()),
-                );
-                if link.clicked() {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(verification_uri));
-                }
-            }
             return;
         }
 

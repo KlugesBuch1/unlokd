@@ -57,7 +57,6 @@ pub struct UnlokdApp {
     profile_error: Option<String>,
     auth_rx: Option<tokio::sync::mpsc::Receiver<AuthUpdate>>,
     auth_task: Option<tokio::task::JoinHandle<()>>,
-    hwnd: isize,
     profile_pending: bool,
     xbox: Option<XboxAuthorization>,
     restore_rx: Option<tokio::sync::oneshot::Receiver<RestoreUpdate>>,
@@ -101,7 +100,6 @@ impl UnlokdApp {
             profile_error: None,
             auth_rx: None,
             auth_task: None,
-            hwnd: 0,
             profile_pending: false,
             xbox: None,
             restore_rx: None,
@@ -305,10 +303,7 @@ impl UnlokdApp {
         while let Ok(update) = rx.try_recv() {
             match update {
                 AuthUpdate::Waiting => {
-                    self.auth = AuthState::Authenticating {
-                        user_code: String::new(),
-                        verification_uri: String::new(),
-                    };
+                    self.auth = AuthState::Authenticating;
                 }
                 AuthUpdate::Token(token) => {
                     if let Some(refresh) = token.refresh_token.clone() {
@@ -386,15 +381,6 @@ impl UnlokdApp {
         }
     }
 
-    fn capture_hwnd(&mut self, frame: &eframe::Frame) {
-        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-        if let Ok(handle) = frame.window_handle()
-            && let RawWindowHandle::Win32(window) = handle.as_raw()
-        {
-            self.hwnd = window.hwnd.get();
-        }
-    }
-
     fn content(&mut self, ui: &mut egui::Ui) {
         if self.page != Page::Achievements {
             self.stop_unlock_all();
@@ -460,7 +446,7 @@ impl eframe::App for UnlokdApp {
         ]
     }
 
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &egui::Context, __frame: &mut eframe::Frame) {
         self.poll_restore();
         self.poll_auth();
         self.poll_event_sync();
@@ -486,8 +472,7 @@ impl eframe::App for UnlokdApp {
         self.stop_spoofing();
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        self.capture_hwnd(frame);
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         if self.interactive_pending {
             self.interactive_pending = false;
             let ctx = ui.ctx().clone();
