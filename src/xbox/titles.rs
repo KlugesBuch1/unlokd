@@ -562,13 +562,15 @@ async fn fetch_catalog_page(
     Ok(page)
 }
 
+// Xbox Series games can lack a store id. Other entries without one are mostly junk.
 fn is_listed_game(title: &Title) -> bool {
-    let modern = title
-        .devices
-        .iter()
-        .any(|device| matches!(device.as_str(), "Xbox One" | "Xbox Series" | "PC"));
     let id = |value: &Option<String>| value.as_deref().is_some_and(|value| !value.is_empty());
-    modern && (id(&title.service_config_id) || id(&title.pfn) || id(&title.bing_id))
+    let has_id = id(&title.service_config_id) || id(&title.pfn) || id(&title.bing_id);
+    title.devices.iter().any(|device| match device.as_str() {
+        "Xbox Series" => true,
+        "Xbox One" | "PC" => has_id,
+        _ => false,
+    })
 }
 
 pub async fn search_catalog_with_art(
@@ -983,8 +985,14 @@ mod tests {
     #[test]
     fn listed_games() {
         let body = r#"{
-            "count": 2,
+            "count": 3,
             "items": [
+                {
+                    "title_id": "742F1310",
+                    "name": "SILENT HILL 2",
+                    "systems": ["XBOXSERIESXS", "PC"],
+                    "pfn": null
+                },
                 {
                     "title_id": "6C81C961",
                     "name": "Minions Jigsaw puzzle",
@@ -1010,6 +1018,6 @@ mod tests {
             .filter(|title| is_listed_game(title))
             .filter_map(|title| title.name.clone())
             .collect();
-        assert_eq!(names, vec!["Balatro".to_owned()]);
+        assert_eq!(names, ["SILENT HILL 2", "Balatro"]);
     }
 }
