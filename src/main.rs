@@ -69,10 +69,10 @@ fn main() -> anyhow::Result<()> {
 }
 
 fn app_icon() -> egui::IconData {
-    const PNG: &[u8] = include_bytes!("../docs/assets/logo.png");
+    const PNG: &[u8] = include_bytes!("../art/icon.png");
     const SIZE: u32 = 256;
 
-    let image = image::load_from_memory(PNG).expect("logo.png");
+    let image = image::load_from_memory(PNG).expect("icon.png");
     let icon = image
         .resize_exact(SIZE, SIZE, image::imageops::FilterType::Lanczos3)
         .into_rgba8();
