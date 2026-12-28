@@ -334,6 +334,21 @@ fn install_fonts(ctx: &egui::Context) {
                 .insert(0, name.into());
         }
     }
+    // Behind the others, for titles with symbols or Japanese: "KINGDOM HEARTS Ⅲ".
+    for (name, file) in [("Symbols", "seguisym.ttf"), ("Japanese", "YuGothM.ttc")] {
+        let Ok(bytes) = std::fs::read(format!(r"C:\Windows\Fonts\{file}")) else {
+            continue;
+        };
+        fonts
+            .font_data
+            .insert(name.into(), egui::FontData::from_owned(bytes).into());
+        bold.push(name.into());
+        fonts
+            .families
+            .entry(egui::FontFamily::Proportional)
+            .or_default()
+            .push(name.into());
+    }
     fonts
         .families
         .insert(egui::FontFamily::Name("Bold".into()), bold);
