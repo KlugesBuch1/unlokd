@@ -1,6 +1,9 @@
 use std::collections::HashMap;
 use std::ffi::c_void;
+use std::time::{SystemTime, UNIX_EPOCH};
 
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::System::Diagnostics::Debug::ReadProcessMemory;
 use windows::Win32::System::Diagnostics::ToolHelp::{
@@ -70,9 +73,35 @@ pub(crate) fn select_app_token(candidates: impl IntoIterator<Item = String>) -> 
     }
     counts
         .into_iter()
-        .filter(|(_, count)| *count > 3)
-        .max_by_key(|(_, count)| *count)
+        .filter(|(token, _)| token_is_current(token))
+        .max_by_key(|(token, count)| (*count > 3, token_expiry(token), *count))
         .map(|(token, _)| token)
+}
+
+fn token_is_current(token: &str) -> bool {
+    let Some(expiry) = token_expiry(token) else {
+        return true;
+    };
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0);
+    expiry > now.saturating_add(60)
+}
+
+fn token_expiry(token: &str) -> Option<u64> {
+    let jwt = token.rsplit_once(';')?.1;
+    let mut parts = jwt.split('.');
+    let (_header, payload, signature) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() || signature.is_empty() {
+        return None;
+    }
+    let bytes = URL_SAFE_NO_PAD
+        .decode(payload.trim_end_matches('=').as_bytes())
+        .ok()?;
+    let value: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    let exp = value.get("exp")?.as_i64()?;
+    Some(u64::try_from(exp).unwrap_or(0))
 }
 
 pub(crate) fn normalize_token(text: &str) -> Option<String> {
@@ -278,6 +307,15 @@ impl Drop for OwnedHandle {
 mod tests {
     use super::*;
 
+    fn sample_token(suffix: &str) -> String {
+        format!("XBL3.0 x=1234;aaaa.bbbb.{suffix}cccccccccccccccccccccccccccccccc")
+    }
+
+    fn token_with_expiry(suffix: &str, seconds: u64) -> String {
+        let payload = URL_SAFE_NO_PAD.encode(serde_json::json!({ "exp": seconds }).to_string());
+        format!("XBL3.0 x=1234;aaaa.{payload}.{suffix}signature")
+    }
+
     #[test]
     fn recognizes_all_xbox_app_process_names() {
         for name in ["XboxPcApp.exe", "XboxPcAppCE.exe", "XboxPcAppFT.exe"] {
@@ -286,5 +324,68 @@ mod tests {
         }
         assert!(!is_xbox_app_exe("XboxPcAppHelper.exe"));
         assert!(!is_xbox_app_exe("XboxPcApp"));
+    }
+
+    #[test]
+    fn normalize_token_keeps_a_compact_jwt_and_drops_trailing_junk() {
+        let raw = format!("{} END", sample_token("sig"));
+        assert_eq!(
+            normalize_token(&raw).as_deref(),
+            Some(sample_token("sig").as_str())
+        );
+    }
+
+    #[test]
+    fn normalize_token_rejects_a_prefix_without_a_jwt() {
+        assert!(normalize_token("XBL3.0 x=1234;not-a-token").is_none());
+        assert!(
+            normalize_token("x:XBL3.0 x=1234;aaaa.bbbb.cccccccccccccccccccccccccccccccc").is_none()
+        );
+    }
+
+    #[test]
+    fn select_app_token_keeps_a_single_copy_and_prefers_repeated_copies() {
+        let single = sample_token("one");
+        assert_eq!(
+            select_app_token([single.clone()]).as_deref(),
+            Some(single.as_str())
+        );
+
+        let repeated = sample_token("rep");
+        let twice = sample_token("two");
+        let candidates = [
+            single.clone(),
+            twice.clone(),
+            twice.clone(),
+            repeated.clone(),
+            repeated.clone(),
+            repeated.clone(),
+            repeated.clone(),
+        ];
+        assert_eq!(
+            select_app_token(candidates).as_deref(),
+            Some(repeated.as_str())
+        );
+    }
+
+    #[test]
+    fn select_app_token_skips_expired_candidates() {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let expired = token_with_expiry("old", 1);
+        let fresh = token_with_expiry("new", now + 3600);
+        let candidates = vec![
+            expired.clone(),
+            expired.clone(),
+            expired.clone(),
+            expired.clone(),
+            fresh.clone(),
+        ];
+        assert_eq!(
+            select_app_token(candidates).as_deref(),
+            Some(fresh.as_str())
+        );
     }
 }
