@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="art/logo.jpg" alt="unlokd" width="880">
+<img src="art/title.webp" alt="The unlokd title screen: a flashlight sweeps over a dark field, power lines and a house with one lit window" width="880">
 
 **An achievement unlocker for Xbox and PC games.**<br>
 Free, open source and written in Rust.
@@ -11,13 +11,7 @@ Free, open source and written in Rust.
 
 [**Download**](https://github.com/KlugesBuch1/unlokd/releases) &nbsp;·&nbsp; [Get started](#get-started) &nbsp;·&nbsp; [Supported games](#supported-games) &nbsp;·&nbsp; [FAQ](#faq) &nbsp;·&nbsp; [Build](#build-from-source)
 
-<br>
-
-<img src="art/games.jpg" alt="Your games as a grid of covers, with the chosen one shown large" width="880">
-
 </div>
-
-<br>
 
 > [!WARNING]
 > Unlocking achievements outside normal play can break the Xbox terms of service and put your account at risk.
@@ -40,6 +34,8 @@ Free, open source and written in Rust.
 </table>
 
 <div align="center">
+<br>
+<img src="art/games.jpg" alt="Your games as a grid of covers, with the chosen one shown large" width="880">
 <br>
 <img src="art/achievements.jpg" alt="The achievements of a game, with the chosen one shown large" width="49%">
 <img src="art/auto-unlock.jpg" alt="Auto Unlock working through a game" width="49%">
