@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::error::Error;
 use crate::xbox::achievements::ProgressStatus;
 
-const COLLECTOR_URL: &str = "https://v10.events.data.microsoft.com/OneCollector/1.0/";
+const COLLECTOR_URL: &str = "https://v20.events.data.microsoft.com/OneCollector/1.0/";
 const EVENTS_LIST_URL: &str = "https://api.github.com/repos/Achievement-Labs/achievement-labs/git/trees/main:Events?recursive=1";
 const EVENTS_FILE_URL: &str =
     "https://raw.githubusercontent.com/Achievement-Labs/achievement-labs/main/Events/";
@@ -457,10 +457,15 @@ pub(crate) fn event_plan(title_id: u64, achievement_id: &str) -> Result<Option<E
 }
 
 pub(crate) async fn send_event_plan(
+    authorization: &str,
     events_token: &str,
     xuid: &str,
     plan: &EventPlan,
 ) -> Result<ProgressStatus, Error> {
+    let authorization = authorization.trim();
+    if authorization.is_empty() {
+        return Err(Error::Xbox("authorization is empty".into()));
+    }
     let events_token = events_token.trim();
     if events_token.is_empty() {
         return Err(Error::Xbox("events authorization is empty".into()));
@@ -474,12 +479,13 @@ pub(crate) async fn send_event_plan(
     }
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(20))
+        .http1_only()
         .build()?;
     let mut status = ProgressStatus::Updated;
     for batch in &plan.batches {
         let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let body = render_event(&plan.template, batch, xuid, seq)?;
-        status = post_event(&client, events_token, body).await?;
+        status = post_event(&client, authorization, events_token, body).await?;
         if status != ProgressStatus::Updated {
             return Ok(status);
         }
@@ -719,15 +725,32 @@ fn civil_from_days(days: i64) -> (i32, u32, u32) {
 
 async fn post_event(
     client: &reqwest::Client,
+    authorization: &str,
     events_token: &str,
     body: String,
 ) -> Result<ProgressStatus, Error> {
     let tickets = format!("\"1\"=\"{events_token}\"");
+    let auth = sanitized_auth_header(authorization);
     let response = client
         .post(COLLECTOR_URL)
         .header("Content-Type", "application/x-json-stream")
+        .header("user-agent", "MSDW")
+        .header("cache-control", "no-cache")
         .header("Accept", "application/json")
-        .header("authxtoken", events_token)
+        .header("Accept-Encoding", "gzip, deflate")
+        .header("reliability-mode", "standard")
+        .header(
+            "client-version",
+            "EUTC-Windows-C++-no-10.0.22621.3296.amd64fre.ni_release.220506-1250-no",
+        )
+        .header(
+            "apikey",
+            "0890af88a9ed4cc886a14f5e174a2827-9de66c5e-f867-43a8-a7b8-e0ddd481cca4-7548,95c1f21d6cb047a09e7b423c1cb2222e-9965f07b-54fa-498e-9727-9e8d24dec39e-7027",
+        )
+        .header("Client-Id", "NO_AUTH")
+        .header("Host", "v20.events.data.microsoft.com")
+        .header("Connection", "close")
+        .header("authxtoken", auth)
         .header("tickets", tickets)
         .body(body)
         .send()
@@ -735,6 +758,27 @@ async fn post_event(
     let status = response.status().as_u16();
     let text = response.text().await?;
     Ok(event_status(status, &text))
+}
+
+fn sanitized_auth_header(authorization: &str) -> String {
+    let authorization = authorization.trim();
+    let Some(start) = authorization.find("XBL3.0 x=") else {
+        return authorization.to_owned();
+    };
+    let value_start = start + "XBL3.0 x=".len();
+    let digits = authorization[value_start..]
+        .bytes()
+        .take_while(|byte| byte.is_ascii_digit())
+        .count();
+    let semicolon = value_start + digits;
+    if digits == 0 || authorization.as_bytes().get(semicolon) != Some(&b';') {
+        return authorization.to_owned();
+    }
+    format!(
+        "{}XBL3.0 x=-;{}",
+        &authorization[..start],
+        &authorization[semicolon + 1..]
+    )
 }
 
 fn event_status(status: u16, body: &str) -> ProgressStatus {
@@ -771,7 +815,8 @@ mod tests {
 
     use super::{
         Replacement, batches, civil_from_days, event_status, extract_title, format_utc,
-        parse_event_json, render_event, strip_bom_text, strip_trailing_commas,
+        parse_event_json, render_event, sanitized_auth_header, strip_bom_text,
+        strip_trailing_commas,
     };
     use crate::xbox::achievements::ProgressStatus;
     use serde_json::Value;
@@ -1051,6 +1096,30 @@ mod tests {
             ProgressStatus::Rejected(_)
         ));
         assert_eq!(event_status(401, ""), ProgressStatus::Unauthorized);
+    }
+
+    #[test]
+    fn collector_uses_v20_and_redacts_the_hash() {
+        assert_eq!(
+            super::COLLECTOR_URL,
+            "https://v20.events.data.microsoft.com/OneCollector/1.0/"
+        );
+        assert_eq!(
+            sanitized_auth_header("XBL3.0 x=123456;jwt"),
+            "XBL3.0 x=-;jwt"
+        );
+        assert_eq!(
+            sanitized_auth_header("x:XBL3.0 x=123456;jwt"),
+            "x:XBL3.0 x=-;jwt"
+        );
+        assert_eq!(
+            sanitized_auth_header("XBL3.0 x=abc;jwt"),
+            "XBL3.0 x=abc;jwt"
+        );
+        assert_eq!(
+            sanitized_auth_header("  XBL3.0 x=99;tok  "),
+            "XBL3.0 x=-;tok"
+        );
     }
 
     #[test]
