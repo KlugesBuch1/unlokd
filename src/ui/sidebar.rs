@@ -1,78 +1,103 @@
-use eframe::egui::{self, Color32};
+use eframe::egui::{self, Color32, CornerRadius, Rect, vec2};
 
 use super::UnlokdApp;
+use super::home::AuthState;
 use super::page::Page;
-use super::theme::{ACCENT, ACTIVE_ICON, MUTED, RADIUS, TEXT};
+use super::theme::{ACCENT, CARD_RAISED, MUTED, RADIUS, TEXT};
+
+const ITEM_HEIGHT: f32 = 52.0;
 
 impl UnlokdApp {
     pub(super) fn sidebar(&mut self, ui: &mut egui::Ui) {
-        ui.label(
-            egui::RichText::new("unlokd")
-                .size(20.0)
-                .strong()
-                .color(TEXT),
-        );
-        ui.add_space(24.0);
-        ui.spacing_mut().item_spacing.y = 6.0;
-
+        ui.spacing_mut().item_spacing.y = 2.0;
         for page in Page::MAIN {
-            if nav_item(ui, page, self.page == page).clicked() {
+            let busy = match page {
+                Page::AutoUnlock => self.auto.running,
+                Page::Spoofing => self.spoof.live,
+                _ => false,
+            };
+            if nav_item(ui, page, self.page == page, busy, None).clicked() {
                 self.page = page;
             }
         }
 
+        let picture = match &self.auth {
+            AuthState::Authenticated { profile } if !self.config.anonymous_mode => {
+                profile.display_pic_raw.clone()
+            }
+            _ => None,
+        };
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            if nav_item(ui, Page::Settings, self.page == Page::Settings).clicked() {
-                self.page = Page::Settings;
+            for (page, picture) in [(Page::Account, picture), (Page::Settings, None)] {
+                if nav_item(ui, page, self.page == page, false, picture).clicked() {
+                    self.page = page;
+                }
             }
         });
     }
 }
 
-fn nav_item(ui: &mut egui::Ui, page: Page, selected: bool) -> egui::Response {
-    let width = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 40.0), egui::Sense::click());
-    let hovered = response.hovered();
-    let radius = egui::CornerRadius::same(RADIUS);
-
-    if selected {
+fn nav_item(
+    ui: &mut egui::Ui,
+    page: Page,
+    selected: bool,
+    busy: bool,
+    picture: Option<String>,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(ui.available_width(), ITEM_HEIGHT),
+        egui::Sense::click(),
+    );
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::WidgetType::SelectableLabel,
+            true,
+            selected,
+            page.title(),
+        )
+    });
+    if selected || response.hovered() || response.has_focus() {
+        let fill = if selected {
+            CARD_RAISED
+        } else {
+            Color32::from_white_alpha(10)
+        };
         ui.painter()
-            .rect_filled(rect, radius, ACCENT.gamma_multiply(0.30));
-        ui.painter().rect_stroke(
-            rect,
-            radius,
-            egui::Stroke::new(1.0, ACCENT.gamma_multiply(0.55)),
-            egui::StrokeKind::Inside,
-        );
-    } else if hovered {
-        ui.painter()
-            .rect_filled(rect, radius, Color32::from_white_alpha(10));
+            .rect_filled(rect, CornerRadius::same(RADIUS), fill);
     }
-
-    let (icon_color, text_color) = match (selected, hovered) {
-        (true, _) => (ACTIVE_ICON, TEXT),
-        (false, true) => (TEXT, TEXT),
-        (false, false) => (MUTED, MUTED),
+    let icon_color = if selected {
+        ACCENT
+    } else if response.hovered() {
+        TEXT
+    } else {
+        MUTED
     };
-    let icon_size = 18.0;
-    let icon_rect = egui::Rect::from_center_size(
-        egui::pos2(rect.left() + 24.0, rect.center().y),
-        egui::vec2(icon_size, icon_size),
-    );
-    page.icon()
-        .size(icon_size)
-        .color(icon_color)
-        .stroke_width(if selected { 2.0 } else { 1.75 })
-        .image()
-        .paint_at(ui, icon_rect);
 
+    let size = if picture.is_some() { 24.0 } else { 20.0 };
+    let icon = Rect::from_center_size(rect.center_top() + vec2(0.0, 19.0), vec2(size, size));
+    match picture {
+        Some(url) => egui::Image::from_uri(url)
+            .fit_to_exact_size(icon.size())
+            .corner_radius(12)
+            .paint_at(ui, icon),
+        None => page
+            .icon()
+            .size(size)
+            .color(icon_color)
+            .stroke_width(1.75)
+            .image()
+            .paint_at(ui, icon),
+    }
+    if busy {
+        ui.painter()
+            .circle_filled(icon.right_top() + vec2(3.0, 1.0), 3.5, ACCENT);
+    }
     ui.painter().text(
-        rect.left_center() + egui::vec2(44.0, 0.0),
-        egui::Align2::LEFT_CENTER,
+        rect.center_bottom() - vec2(0.0, 11.0),
+        egui::Align2::CENTER_CENTER,
         page.title(),
-        egui::FontId::proportional(14.5),
-        text_color,
+        egui::FontId::proportional(11.0),
+        if selected { TEXT } else { MUTED },
     );
-
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }

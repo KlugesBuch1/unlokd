@@ -1,7 +1,9 @@
-use eframe::egui::{self, Color32};
+use eframe::egui::{self};
+
+use egui_lucide::Lucide;
 
 use super::UnlokdApp;
-use super::theme::{ACCENT, ERROR, MUTED, TEXT};
+use super::theme::{self, ACCENT, ERROR, MUTED, TEXT};
 use crate::xbox::achievements::ProgressStatus;
 use crate::xbox::queue::{UnlockQueue, build_queue, load_queue, save_queue};
 use crate::xbox::titles::parse_title_id;
@@ -86,11 +88,9 @@ impl AutoUnlock {
 impl UnlokdApp {
     pub(super) fn auto_unlock_page(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            let gap = 8.0;
-            let width = (ui.available_width() - gap) / 2.0;
-            super::theme::search_field(ui, &mut self.auto.title_id, "Title ID", width);
-            ui.add_space(gap);
-            super::theme::text_field(ui, &mut self.auto.gamertag, "Reference Gamertag", width);
+            let width = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0 - 2.0;
+            theme::search_field(ui, &mut self.auto.title_id, "Title ID", width);
+            theme::text_field(ui, &mut self.auto.gamertag, "Gamertag to follow", width);
         });
         ui.add_space(8.0);
         let mut build = false;
@@ -98,40 +98,32 @@ impl UnlokdApp {
         let mut skips = false;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            if tool_button(
+            if theme::primary_button(
                 ui,
                 "Build queue",
                 !self.auto.fetching && !self.auto.partial_open,
+                34.0,
             )
             .clicked()
             {
                 build = true;
             }
-            if tool_button(ui, "Edit delays", !self.auto.fetching).clicked() {
+            if theme::plain_button(ui, "Delays", !self.auto.fetching, 34.0).clicked() {
                 edit = true;
             }
-            if tool_button(ui, "Add Skips", !self.auto.fetching).clicked() {
+            if theme::plain_button(ui, "Skips", !self.auto.fetching, 34.0).clicked() {
                 skips = true;
             }
             let mut options_changed = false;
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 16.0;
-                options_changed |= ui
-                    .checkbox(
-                        &mut self.config.stop_on_spoof_fail,
-                        egui::RichText::new("Stop unlocking when spoofing fails")
-                            .size(13.0)
-                            .color(TEXT),
-                    )
-                    .changed();
-                let randomized = ui
-                    .checkbox(
-                        &mut self.config.use_randomized_delays,
-                        egui::RichText::new("Use randomized delays")
-                            .size(13.0)
-                            .color(TEXT),
-                    )
-                    .changed();
+                options_changed |= option(
+                    ui,
+                    "Stop when spoofing fails",
+                    &mut self.config.stop_on_spoof_fail,
+                );
+                let randomized =
+                    option(ui, "Random delays", &mut self.config.use_randomized_delays);
                 if randomized && !self.config.use_randomized_delays {
                     self.clear_rolled_delays();
                 }
@@ -186,7 +178,7 @@ impl UnlokdApp {
         ui.add_space(10.0);
         ui.label(
             egui::RichText::new(text)
-                .font(super::theme::time_font(14.0))
+                .font(egui::FontId::proportional(14.0))
                 .color(TEXT),
         );
     }
@@ -206,16 +198,13 @@ impl UnlokdApp {
         let mut stop = false;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            if tool_button(
-                ui,
-                "Start unlock",
-                !self.auto.running && !self.auto.fetching,
-            )
-            .clicked()
+            if theme::primary_button(ui, "Start", !self.auto.running && !self.auto.fetching, 34.0)
+                .clicked()
             {
                 start = true;
             }
-            if tool_button(ui, "Stop unlock", self.auto.running || self.spoof.live).clicked() {
+            if theme::plain_button(ui, "Stop", self.auto.running || self.spoof.live, 34.0).clicked()
+            {
                 stop = true;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -227,7 +216,7 @@ impl UnlokdApp {
                 };
                 ui.label(
                     egui::RichText::new(self.spoof_status_line())
-                        .font(super::theme::time_font(14.0))
+                        .font(egui::FontId::proportional(14.0))
                         .color(color),
                 );
             });
@@ -270,12 +259,17 @@ impl UnlokdApp {
             self.fill_missing_rolls();
         }
         let Some(entries) = self.auto.queue.as_ref().map(|queue| queue.entries.clone()) else {
+            theme::empty(
+                ui,
+                Lucide::ListTodo,
+                "Enter a Title ID and a gamertag that has the achievements, then build the queue.",
+            );
             return;
         };
         if entries.is_empty() {
             return;
         }
-        ui.add_space(16.0);
+        ui.add_space(12.0);
         let show_randomized = self.config.use_randomized_delays;
         let mut elapsed = 0_u64;
         let mut rolled_elapsed = 0_u64;
@@ -458,8 +452,10 @@ impl UnlokdApp {
         let mut open = true;
         let mut save = false;
         let mut cancel = false;
-        egui::Window::new("Edit delays")
+        egui::Window::new("Delays")
             .open(&mut open)
+            .collapsible(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_width(520.0)
             .show(ctx, |ui| {
                 let Some(queue) = self.auto.delay_draft.as_mut() else {
@@ -482,7 +478,7 @@ impl UnlokdApp {
                         format_hms(edited),
                         finish_stamp(run)
                     ))
-                    .font(super::theme::time_font(14.0))
+                    .font(egui::FontId::proportional(14.0))
                     .color(TEXT),
                 );
                 ui.add_space(8.0);
@@ -501,13 +497,13 @@ impl UnlokdApp {
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
                                     |ui| {
+                                        ui.label(
+                                            egui::RichText::new("sec").size(12.0).color(MUTED),
+                                        );
                                         let mut seconds = entry.delay_seconds.to_string();
                                         let field = ui.add(
                                             egui::TextEdit::singleline(&mut seconds)
                                                 .desired_width(72.0),
-                                        );
-                                        ui.label(
-                                            egui::RichText::new("sec").size(12.0).color(MUTED),
                                         );
                                         if field.changed()
                                             && let Ok(value) = seconds.trim().parse::<u64>()
@@ -526,10 +522,10 @@ impl UnlokdApp {
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    if tool_button(ui, "Save", true).clicked() {
+                    if theme::primary_button(ui, "Save", true, 34.0).clicked() {
                         save = true;
                     }
-                    if tool_button(ui, "Cancel", true).clicked() {
+                    if theme::plain_button(ui, "Cancel", true, 34.0).clicked() {
                         cancel = true;
                     }
                 });
@@ -576,6 +572,8 @@ impl UnlokdApp {
         let mut save = false;
         let mut cancel = false;
         egui::Window::new("Add skips")
+            .collapsible(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .id(egui::Id::new("add-skips-edge"))
             .open(&mut open)
             .auto_sized()
@@ -632,16 +630,16 @@ impl UnlokdApp {
                     .show(ui, |ui| {
                         for (index, entry) in queue.entries.iter_mut().enumerate() {
                             let label = format!("{}. {}", index + 1, entry.name);
-                            let _ = ui.checkbox(&mut entry.skip, label);
+                            option(ui, &label, &mut entry.skip);
                         }
                     });
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    if tool_button(ui, "Save", true).clicked() {
+                    if theme::primary_button(ui, "Save", true, 34.0).clicked() {
                         save = true;
                     }
-                    if tool_button(ui, "Cancel", true).clicked() {
+                    if theme::plain_button(ui, "Cancel", true, 34.0).clicked() {
                         cancel = true;
                     }
                 });
@@ -682,7 +680,7 @@ impl UnlokdApp {
             return;
         };
         let Some(xuid) = self.signed_in_xuid() else {
-            self.auto.error = Some("Sign in on Home first.".into());
+            self.auto.error = Some("Sign in first.".into());
             return;
         };
         let Some(authorization) = self.xbox.as_ref().map(|xbox| xbox.authorization.clone()) else {
@@ -821,10 +819,10 @@ impl UnlokdApp {
             let mut cancel = false;
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                if tool_button(ui, "Continue", true).clicked() {
+                if theme::plain_button(ui, "Continue", true, 34.0).clicked() {
                     proceed = true;
                 }
-                if tool_button(ui, "Cancel", true).clicked() {
+                if theme::plain_button(ui, "Cancel", true, 34.0).clicked() {
                     cancel = true;
                 }
             });
@@ -889,7 +887,7 @@ impl UnlokdApp {
             .and_then(|board| board.service_config_id.clone())
             .filter(|id| !id.trim().is_empty());
         let Some(xuid) = self.signed_in_xuid() else {
-            self.auto.error = Some("Sign in on Home to unlock achievements.".into());
+            self.auto.error = Some("Sign in to unlock achievements.".into());
             return;
         };
         let Some(xbox) = self.xbox.as_ref() else {
@@ -1202,6 +1200,16 @@ async fn run_queue(
     ctx.request_repaint();
 }
 
+fn option(ui: &mut egui::Ui, label: &str, value: &mut bool) -> bool {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        let changed = theme::switch(ui, label, value);
+        ui.label(egui::RichText::new(label).size(13.0).color(TEXT));
+        changed
+    })
+    .inner
+}
+
 fn queue_row(
     ui: &mut egui::Ui,
     width: f32,
@@ -1213,15 +1221,11 @@ fn queue_row(
 ) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 52.0), egui::Sense::hover());
     let (fill, name_color, time_color) = if done {
-        (
-            Color32::from_rgb(24, 52, 36),
-            Color32::from_rgb(146, 220, 164),
-            Color32::from_rgb(146, 220, 164),
-        )
+        (ACCENT.gamma_multiply(0.14), ACCENT, ACCENT)
     } else if skip {
-        (super::theme::SIDEBAR, MUTED, MUTED)
+        (theme::SIDEBAR, MUTED, MUTED)
     } else {
-        (super::theme::CARD, TEXT, TEXT)
+        (theme::CARD, TEXT, TEXT)
     };
     ui.painter()
         .rect_filled(rect, egui::CornerRadius::same(10), fill);
@@ -1230,11 +1234,8 @@ fn queue_row(
             rect.left_top() + egui::vec2(0.0, 10.0),
             egui::pos2(rect.left() + 3.0, rect.bottom() - 10.0),
         );
-        ui.painter().rect_filled(
-            bar,
-            egui::CornerRadius::same(2),
-            Color32::from_rgb(72, 168, 104),
-        );
+        ui.painter()
+            .rect_filled(bar, egui::CornerRadius::same(2), ACCENT);
     }
     let inner = rect.shrink2(egui::vec2(16.0, 0.0));
     let time_galley = ui
@@ -1242,7 +1243,7 @@ fn queue_row(
         .layout_job(egui::text::LayoutJob::single_section(
             time.to_owned(),
             egui::TextFormat {
-                font_id: super::theme::time_font(14.0),
+                font_id: egui::FontId::proportional(14.0),
                 color: if randomized.is_some() {
                     MUTED
                 } else {
@@ -1257,8 +1258,11 @@ fn queue_row(
             },
         ));
     let randomized_galley = randomized.map(|label| {
-        ui.painter()
-            .layout_no_wrap(label.to_owned(), super::theme::time_font(14.0), time_color)
+        ui.painter().layout_no_wrap(
+            label.to_owned(),
+            egui::FontId::proportional(14.0),
+            time_color,
+        )
     });
     let randomized_width = randomized_galley
         .as_ref()
@@ -1395,41 +1399,4 @@ fn format_hms(total_seconds: u64) -> String {
     let minutes = (total_seconds % 3600) / 60;
     let seconds = total_seconds % 60;
     format!("{hours:02}:{minutes:02}:{seconds:02}")
-}
-
-fn tool_button(ui: &mut egui::Ui, label: &str, enabled: bool) -> egui::Response {
-    let color = if enabled { TEXT } else { MUTED };
-    let galley =
-        ui.painter()
-            .layout_no_wrap(label.to_owned(), egui::FontId::proportional(13.0), color);
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(galley.size().x + 22.0, 32.0),
-        if enabled {
-            egui::Sense::click()
-        } else {
-            egui::Sense::hover()
-        },
-    );
-    let fill = if !enabled {
-        super::theme::CARD_RAISED
-    } else if response.hovered() {
-        ACCENT.gamma_multiply(1.12)
-    } else {
-        ACCENT
-    };
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::same(super::theme::RADIUS), fill);
-    ui.painter().galley(
-        egui::pos2(
-            rect.center().x - galley.size().x / 2.0,
-            rect.center().y - galley.size().y / 2.0,
-        ),
-        galley,
-        color,
-    );
-    if enabled {
-        response.on_hover_cursor(egui::CursorIcon::PointingHand)
-    } else {
-        response
-    }
 }

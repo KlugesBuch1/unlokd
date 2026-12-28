@@ -1,7 +1,8 @@
 use eframe::egui;
+use egui_lucide::Lucide;
 
 use super::UnlokdApp;
-use super::theme::{ACCENT, ERROR, MUTED, TEXT};
+use super::theme::{self, ERROR, GOLD, MUTED, TEXT};
 use crate::xbox::profile::PersonResponse;
 
 pub(super) enum AuthUpdate {
@@ -17,208 +18,161 @@ pub(super) enum AuthState {
 }
 
 impl UnlokdApp {
-    pub(super) fn home_page(&mut self, ui: &mut egui::Ui) {
-        let signed_in = self.token.is_some();
-        ui.allocate_ui_with_layout(
-            egui::vec2(ui.available_width(), 40.0),
-            egui::Layout::right_to_left(egui::Align::Center),
-            |ui| {
-                if signed_in {
-                    if login_button(ui, "Logout").clicked() {
-                        self.logout();
-                    }
-                } else if !self.restoring && login_button(ui, "Login").clicked() {
-                    let ctx = ui.ctx().clone();
-                    self.start_login(ctx);
-                }
-            },
-        );
-        ui.add_space(16.0);
-
-        let profile = if let AuthState::Authenticated { profile } = &self.auth {
-            Some(profile.clone())
-        } else {
-            None
+    pub(super) fn account_page(&mut self, ui: &mut egui::Ui) {
+        let AuthState::Authenticated { profile } = &self.auth else {
+            return;
         };
-        let signing_in = matches!(self.auth, AuthState::Authenticating);
-        let loading = self.profile_rx.is_some() || self.restoring;
-        let error = self.profile_error.clone();
+        let profile = profile.clone();
+        let anonymous = self.config.anonymous_mode;
+        let logout = ui
+            .vertical(|ui| {
+                ui.set_max_width(680.0);
+                show_profile(ui, &profile, anonymous)
+            })
+            .inner;
+        if logout {
+            self.logout();
+        }
+    }
 
-        show_profile(
-            ui,
-            profile.as_ref(),
-            signing_in,
-            loading,
-            error.as_deref(),
-            self.config.anonymous_mode,
-        );
+    /// Shown instead of a page that needs an account.
+    pub(super) fn sign_in_view(&mut self, ui: &mut egui::Ui) {
+        ui.add_space((ui.available_height() * 0.5 - 130.0).max(12.0));
+        let mut login = false;
+        ui.vertical_centered(|ui| {
+            ui.add(
+                egui::Image::new(egui::include_image!("../../art/logo.svg"))
+                    .fit_to_exact_size(egui::vec2(340.0, 116.0)),
+            );
+            ui.add_space(20.0);
+            let busy = if matches!(self.auth, AuthState::Authenticating) {
+                Some("Finish signing in in the other window.")
+            } else if self.restoring || self.profile_rx.is_some() {
+                Some("Signing you in…")
+            } else {
+                None
+            };
+            if let Some(message) = busy {
+                ui.spinner();
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new(message).size(14.0).color(MUTED));
+                return;
+            }
+            if let Some(err) = &self.profile_error {
+                ui.label(egui::RichText::new(err).size(14.0).color(ERROR));
+                ui.add_space(12.0);
+            }
+            // A token without a profile: the sign-in worked, loading the profile did not.
+            if self.token.is_some() {
+                if theme::plain_button(ui, "Sign out", true, 38.0).clicked() {
+                    self.logout();
+                }
+            } else {
+                ui.label(
+                    egui::RichText::new("Sign in to see your games.")
+                        .size(14.0)
+                        .color(MUTED),
+                );
+                ui.add_space(12.0);
+                login = theme::primary_button(ui, "Sign in with Microsoft", true, 38.0).clicked();
+            }
+        });
+        if login {
+            let ctx = ui.ctx().clone();
+            self.start_login(ctx);
+        }
     }
 }
 
-fn show_profile(
-    ui: &mut egui::Ui,
-    profile: Option<&PersonResponse>,
-    signing_in: bool,
-    loading: bool,
-    error: Option<&str>,
-    anonymous: bool,
-) {
-    let rect = ui.available_rect_before_wrap();
-    let radius = egui::CornerRadius::same(16);
-    let painter = ui.painter();
-    painter.add(
-        egui::Shadow {
-            offset: [0, 12],
-            blur: 32,
-            spread: 0,
-            color: egui::Color32::from_black_alpha(70),
-        }
-        .as_shape(rect, radius),
-    );
-    painter.rect_filled(rect, radius, super::theme::CARD);
-    painter.rect_stroke(
-        rect,
-        radius,
-        egui::Stroke::new(1.0, super::theme::CARD_BORDER),
-        egui::StrokeKind::Inside,
-    );
-    let inner = rect.shrink(36.0);
-    ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
-        ui.horizontal(|ui| {
-            if let Some(url) = profile
-                .filter(|_| !anonymous)
-                .and_then(|profile| profile.display_pic_raw.as_deref())
-            {
-                ui.add(
-                    egui::Image::from_uri(url)
-                        .fit_to_exact_size(egui::vec2(148.0, 148.0))
-                        .corner_radius(16),
-                );
-            } else {
+fn show_profile(ui: &mut egui::Ui, profile: &PersonResponse, anonymous: bool) -> bool {
+    let mut logout = false;
+    theme::card_frame()
+        .inner_margin(egui::Margin::same(20))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
                 let (rect, _) =
-                    ui.allocate_exact_size(egui::vec2(148.0, 148.0), egui::Sense::hover());
-                ui.painter().rect_filled(
-                    rect,
-                    egui::CornerRadius::same(16),
-                    super::theme::CARD_RAISED,
-                );
-            }
-            ui.add_space(24.0);
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 8.0;
-                ui.add_space(8.0);
-                let gamertag = if anonymous {
-                    if profile.is_some() {
+                    ui.allocate_exact_size(egui::vec2(84.0, 84.0), egui::Sense::hover());
+                let picture = profile.display_pic_raw.as_deref().filter(|_| !anonymous);
+                if let Some(url) = picture {
+                    egui::Image::from_uri(url)
+                        .fit_to_exact_size(rect.size())
+                        .corner_radius(42)
+                        .paint_at(ui, rect);
+                } else {
+                    ui.painter()
+                        .circle_filled(rect.center(), 42.0, theme::CARD_RAISED);
+                    Lucide::User
+                        .size(32.0)
+                        .color(MUTED)
+                        .stroke_width(1.5)
+                        .image()
+                        .paint_at(
+                            ui,
+                            egui::Rect::from_center_size(rect.center(), egui::vec2(32.0, 32.0)),
+                        );
+                }
+                ui.add_space(10.0);
+                ui.vertical(|ui| {
+                    ui.add_space(12.0);
+                    let name = if anonymous {
                         "Signed in"
                     } else {
-                        "Not signed in"
-                    }
-                } else {
-                    profile
-                        .and_then(|profile| profile.gamertag.as_deref())
-                        .unwrap_or("Not signed in")
-                };
-                ui.label(
-                    egui::RichText::new(gamertag)
-                        .size(36.0)
-                        .strong()
-                        .color(if profile.is_some() { TEXT } else { MUTED }),
-                );
-                if !anonymous
-                    && let Some(modern) =
-                        profile.and_then(|profile| profile.modern_gamertag.as_deref())
-                {
-                    ui.label(egui::RichText::new(modern).size(16.0).color(MUTED));
-                }
-                if !anonymous {
-                    let score = profile
-                        .and_then(|profile| profile.gamer_score.as_deref())
-                        .unwrap_or("—");
-                    ui.add_space(6.0);
+                        profile.gamertag.as_deref().unwrap_or("Signed in")
+                    };
                     ui.label(
-                        egui::RichText::new(format!("{score} Gamerscore"))
-                            .size(20.0)
-                            .color(if profile.is_some() { ACCENT } else { MUTED }),
+                        egui::RichText::new(name)
+                            .font(theme::bold(24.0))
+                            .color(TEXT),
                     );
-                }
+                    if !anonymous {
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "{} Gamerscore",
+                                profile.gamer_score.as_deref().unwrap_or("—")
+                            ))
+                            .size(15.0)
+                            .color(GOLD),
+                        );
+                    }
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    logout = theme::plain_button(ui, "Sign out", true, 34.0).clicked();
+                });
             });
         });
 
-        ui.add_space(32.0);
-        if let Some(err) = error {
-            ui.label(egui::RichText::new(err).size(14.0).color(ERROR));
-            ui.add_space(10.0);
-        }
-        if loading {
-            ui.label(
-                egui::RichText::new("Loading profile…")
-                    .size(16.0)
-                    .color(MUTED),
-            );
-            ui.add_space(10.0);
-        }
-        if signing_in {
-            ui.label(
-                egui::RichText::new("Complete sign-in in the window")
-                    .size(16.0)
-                    .color(TEXT),
-            );
-            return;
-        }
-
-        let Some(profile) = profile else {
-            return;
-        };
-        let xuid = if anonymous {
-            None
-        } else {
-            profile.xuid.as_deref()
-        };
-        let facts = [
-            ("XUID", xuid),
-            ("Account tier", profile.account_tier.as_deref()),
-            ("Reputation", profile.reputation.as_deref()),
-            ("Location", profile.location.as_deref()),
-            ("Bio", profile.bio.as_deref()),
-        ];
-        let rows: Vec<_> = facts
-            .into_iter()
-            .filter_map(|(label, value)| {
-                value
-                    .filter(|value| !value.is_empty())
-                    .map(|value| (label, value))
-            })
-            .collect();
-        for (index, (label, value)) in rows.into_iter().enumerate() {
-            if index > 0 {
-                ui.add(egui::Separator::default().spacing(24.0));
-            }
-            fact_row(ui, label, value);
-        }
-    });
-}
-
-fn fact_row(ui: &mut egui::Ui, label: &str, value: &str) {
-    ui.label(egui::RichText::new(label).size(12.5).color(MUTED));
+    let shown = |value: &Option<String>| value.clone().filter(|value| !value.is_empty());
+    let facts = [
+        ("XUID", shown(&profile.xuid).filter(|_| !anonymous)),
+        (
+            "Modern gamertag",
+            shown(&profile.modern_gamertag).filter(|_| !anonymous),
+        ),
+        ("Account tier", shown(&profile.account_tier)),
+        ("Reputation", shown(&profile.reputation)),
+        ("Location", shown(&profile.location)),
+        ("Bio", shown(&profile.bio)),
+    ];
     ui.add_space(6.0);
-    ui.label(egui::RichText::new(value).size(16.0).color(TEXT));
-}
-
-fn login_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(140.0, 40.0), egui::Sense::click());
-    let fill = if response.hovered() {
-        ACCENT.gamma_multiply(1.12)
-    } else {
-        ACCENT
-    };
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::same(super::theme::RADIUS), fill);
-    ui.painter().text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        label,
-        egui::FontId::proportional(15.0),
-        TEXT,
-    );
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    theme::card_frame()
+        .inner_margin(egui::Margin::symmetric(20, 16))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            egui::Grid::new("account-facts")
+                .num_columns(2)
+                .spacing(egui::vec2(32.0, 14.0))
+                .show(ui, |ui| {
+                    for (label, value) in facts {
+                        let Some(value) = value else { continue };
+                        ui.label(egui::RichText::new(label).size(13.0).color(MUTED));
+                        ui.add(
+                            egui::Label::new(egui::RichText::new(value).size(14.0).color(TEXT))
+                                .wrap(),
+                        );
+                        ui.end_row();
+                    }
+                });
+        });
+    logout
 }

@@ -4,7 +4,7 @@ use eframe::egui::{
 };
 use egui_lucide::Lucide;
 
-use super::theme::{BORDER, SIDEBAR, TEXT, TITLE_BAR_HEIGHT};
+use super::theme::{BORDER, MUTED, SIDEBAR, TEXT, TITLE_BAR_HEIGHT};
 
 const BUTTON_WIDTH: f32 = 46.0;
 const RESIZE_MARGIN: f32 = 5.0;
@@ -28,6 +28,14 @@ pub(super) fn title_bar(ui: &mut egui::Ui) {
             {
                 ctx.send_viewport_cmd(ViewportCommand::StartDrag);
             }
+
+            ui.painter().text(
+                pos2(bar.left() + 16.0, bar.center().y),
+                egui::Align2::LEFT_CENTER,
+                "unlokd",
+                super::theme::bold(13.0),
+                MUTED,
+            );
 
             let slot = |index: f32| {
                 Rect::from_min_size(

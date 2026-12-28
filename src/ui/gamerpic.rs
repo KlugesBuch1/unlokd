@@ -3,8 +3,10 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::{self};
 
+use egui_lucide::Lucide;
+
 use super::UnlokdApp;
-use super::theme::{ACCENT, ERROR, MUTED, TEXT};
+use super::theme::{self, ERROR, MUTED, TEXT};
 
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 
@@ -80,10 +82,10 @@ impl UnlokdApp {
 
         let mut search = false;
         ui.horizontal(|ui| {
-            let field =
-                super::theme::text_field(ui, &mut self.gamerpic.gamertag, "Gamertag", 320.0);
+            let field = theme::text_field(ui, &mut self.gamerpic.gamertag, "Gamertag", 320.0);
             let enter = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-            let clicked = accent_button(ui, "Search", super::theme::SEARCH_OUTER_HEIGHT).clicked();
+            let clicked =
+                theme::primary_button(ui, "Search", true, theme::SEARCH_OUTER_HEIGHT).clicked();
             if self.gamerpic.busy == Busy::Idle && (enter || clicked) {
                 search = true;
             }
@@ -111,11 +113,11 @@ impl UnlokdApp {
         let Some(found) = &self.gamerpic.found else {
             if self.gamerpic.error.is_none() {
                 let message = if self.signed_in_xuid().is_none() {
-                    "Sign in on Home, then search for a gamertag."
+                    "Sign in, then search for a gamertag."
                 } else {
-                    "Search for a gamertag to see its gamerpic."
+                    "Enter a gamertag to see and save its gamerpic."
                 };
-                ui.label(egui::RichText::new(message).size(15.0).color(MUTED));
+                theme::empty(ui, Lucide::ImageDown, message);
             }
             return;
         };
@@ -125,21 +127,20 @@ impl UnlokdApp {
                 format!("bytes://gamerpic/{}", found.id),
                 found.bytes.clone(),
             )
-            .fit_to_exact_size(egui::vec2(148.0, 148.0))
+            .fit_to_exact_size(egui::vec2(220.0, 220.0))
             .corner_radius(16),
         );
         ui.add_space(12.0);
         ui.label(
             egui::RichText::new(&found.gamertag)
-                .size(18.0)
-                .strong()
+                .font(theme::bold(20.0))
                 .color(TEXT),
         );
         ui.add_space(12.0);
 
         let mut download = false;
         if self.gamerpic.busy == Busy::Idle
-            && accent_button(ui, "Download", super::theme::SEARCH_OUTER_HEIGHT).clicked()
+            && theme::primary_button(ui, "Download", true, theme::SEARCH_OUTER_HEIGHT).clicked()
         {
             download = true;
         }
@@ -202,7 +203,7 @@ impl UnlokdApp {
         if self.signed_in_xuid().is_none() {
             self.gamerpic.abort();
             self.gamerpic.found = None;
-            self.gamerpic.error = Some("Sign in on Home to search for a gamerpic.".into());
+            self.gamerpic.error = Some("Sign in to search for a gamerpic.".into());
             return;
         }
         let Some(authorization) = self.authorization() else {
@@ -402,32 +403,6 @@ fn is_reserved(stem: &str) -> bool {
             | "LPT8"
             | "LPT9"
     )
-}
-
-fn accent_button(ui: &mut egui::Ui, label: &str, height: f32) -> egui::Response {
-    let galley =
-        ui.painter()
-            .layout_no_wrap(label.to_owned(), egui::FontId::proportional(14.0), TEXT);
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(galley.size().x + 28.0, height),
-        egui::Sense::click(),
-    );
-    let fill = if response.hovered() {
-        ACCENT.gamma_multiply(1.12)
-    } else {
-        ACCENT
-    };
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::same(super::theme::RADIUS), fill);
-    ui.painter().galley(
-        egui::pos2(
-            rect.center().x - galley.size().x / 2.0,
-            rect.center().y - galley.size().y / 2.0,
-        ),
-        galley,
-        TEXT,
-    );
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 #[cfg(test)]

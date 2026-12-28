@@ -2,8 +2,10 @@ use std::collections::HashMap;
 
 use eframe::egui::{self};
 
+use egui_lucide::Lucide;
+
 use super::UnlokdApp;
-use super::theme::{ACCENT, ERROR, MUTED, TEXT};
+use super::theme::{self, ERROR, MUTED, TEXT};
 use crate::xbox::stats::{StatWriteStatus, UserStat};
 use crate::xbox::titles::{Title, parse_title_id, single_title_id};
 
@@ -97,10 +99,11 @@ impl UnlokdApp {
     fn draw_stats_menu(&mut self, ui: &mut egui::Ui) {
         let mut submit = false;
         ui.horizontal(|ui| {
-            let field =
-                super::theme::search_field(ui, &mut self.stats_page.query, "Title ID", 320.0);
+            let field = theme::search_field(ui, &mut self.stats_page.query, "Title ID", 320.0);
             let enter = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-            if enter || accent_button(ui, "Search", super::theme::SEARCH_OUTER_HEIGHT).clicked() {
+            if enter
+                || theme::primary_button(ui, "Search", true, theme::SEARCH_OUTER_HEIGHT).clicked()
+            {
                 submit = true;
             }
         });
@@ -117,19 +120,15 @@ impl UnlokdApp {
         let query = self.stats_page.query.trim().to_owned();
         if query.is_empty() {
             let message = if self.signed_in_xuid().is_none() {
-                "Sign in on Home, then search by Title ID."
+                "Sign in, then search by Title ID."
             } else {
-                "Search by Title ID to open a game."
+                "Enter a Title ID to edit the stats of that game."
             };
-            ui.label(egui::RichText::new(message).size(15.0).color(MUTED));
+            theme::empty(ui, Lucide::PencilLine, message);
             return;
         }
         if self.stats_page.searched != query {
-            ui.label(
-                egui::RichText::new("Press Enter to load this title.")
-                    .size(15.0)
-                    .color(MUTED),
-            );
+            theme::empty(ui, Lucide::CornerDownLeft, "Press Enter to open this game.");
             return;
         }
         if self.stats_page.title_id.is_none()
@@ -160,7 +159,7 @@ impl UnlokdApp {
         self.stats_page.title_id = None;
         if self.signed_in_xuid().is_none() {
             self.stats_page.abort();
-            self.stats_page.error = Some("Sign in on Home to edit stats.".into());
+            self.stats_page.error = Some("Sign in to edit stats.".into());
             return;
         }
         let Some(title_id) = single_title_id(&query) else {
@@ -178,7 +177,7 @@ impl UnlokdApp {
         };
         let Some(xuid) = self.signed_in_xuid() else {
             self.stats_page.loading = false;
-            self.stats_page.error = Some("Sign in on Home to edit stats.".into());
+            self.stats_page.error = Some("Sign in to edit stats.".into());
             return;
         };
         let Some(authorization) = self.xbox.as_ref().map(|xbox| xbox.authorization.clone()) else {
@@ -264,7 +263,7 @@ impl UnlokdApp {
             return;
         }
         let Some(xuid) = self.signed_in_xuid() else {
-            self.stats_page.write_error = Some("Sign in on Home to edit stats.".into());
+            self.stats_page.write_error = Some("Sign in to edit stats.".into());
             return;
         };
         let Some(authorization) = self.xbox.as_ref().map(|xbox| xbox.authorization.clone()) else {
@@ -371,7 +370,7 @@ impl UnlokdApp {
         }
         if self.stats_page.loading && self.stats_page.stats.is_none() {
             ui.add_space(12.0);
-            loading_row(ui, "Loading stats…");
+            theme::loading(ui, "Loading stats…");
             return;
         }
         if self
@@ -382,11 +381,7 @@ impl UnlokdApp {
             && !self.stats_page.loading
         {
             ui.add_space(12.0);
-            ui.label(
-                egui::RichText::new("No stats to edit for this title.")
-                    .size(15.0)
-                    .color(MUTED),
-            );
+            theme::empty(ui, Lucide::PencilLine, "This game has no stats to edit.");
             return;
         }
         if self.stats_page.stats.is_none() {
@@ -394,7 +389,7 @@ impl UnlokdApp {
         }
         ui.add_space(12.0);
         if self.stats_page.loading {
-            loading_row(ui, "Refreshing stats…");
+            theme::loading(ui, "Refreshing stats…");
             ui.add_space(8.0);
         }
         let stats = self.stats_page.stats.clone().unwrap_or_default();
@@ -472,76 +467,60 @@ fn stats_failure(message: &str) -> String {
 fn stat_row(ui: &mut egui::Ui, stat: &UserStat, draft: &mut String, busy: bool) -> bool {
     let width = ui.available_width();
     let mut submit = false;
-    super::theme::card_frame().show(ui, |ui| {
-        ui.set_width((width - 32.0).max(0.0));
-        ui.label(
-            egui::RichText::new(&stat.label)
-                .size(16.0)
-                .strong()
-                .color(TEXT),
-        );
-        ui.label(
-            egui::RichText::new(format!("{} · {}", stat.name, stat.stat_type.label()))
-                .size(13.0)
-                .color(MUTED),
-        );
-        ui.add_space(6.0);
-        ui.label(
-            egui::RichText::new(format!("Current value  {}", stat.value))
-                .size(14.0)
-                .color(TEXT),
-        );
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            let field = ui.add(
-                egui::TextEdit::singleline(draft)
-                    .hint_text("New value")
-                    .desired_width(220.0)
-                    .font(egui::FontId::proportional(14.0)),
-            );
-            if busy {
-                ui.spinner();
-                ui.label(egui::RichText::new("Saving…").size(13.0).color(MUTED));
-            } else if accent_button(ui, "Update", 32.0).clicked()
-                || (field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)))
-            {
-                submit = true;
-            }
+    theme::card_frame()
+        .inner_margin(egui::Margin::symmetric(16, 12))
+        .show(ui, |ui| {
+            ui.set_width((width - 34.0).max(0.0));
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width((ui.available_width() - 300.0).max(120.0));
+                    ui.spacing_mut().item_spacing.y = 3.0;
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(&stat.label)
+                                .font(theme::bold(14.5))
+                                .color(TEXT),
+                        )
+                        .truncate(),
+                    );
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(format!(
+                                "Now {}  ·  {}  ·  {}",
+                                stat.value,
+                                stat.name,
+                                stat.stat_type.label()
+                            ))
+                            .size(12.5)
+                            .color(MUTED),
+                        )
+                        .truncate(),
+                    );
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if busy {
+                        ui.label(egui::RichText::new("Saving…").size(13.0).color(MUTED));
+                        ui.spinner();
+                        return;
+                    }
+                    let update =
+                        theme::plain_button(ui, "Update", true, theme::SEARCH_OUTER_HEIGHT)
+                            .clicked();
+                    ui.scope(|ui| {
+                        ui.visuals_mut().text_edit_bg_color = Some(theme::CANVAS);
+                        let field = ui.add(
+                            egui::TextEdit::singleline(draft)
+                                .hint_text("New value")
+                                .desired_width(150.0)
+                                .margin(egui::Margin::symmetric(10, 9))
+                                .font(egui::FontId::proportional(14.0)),
+                        );
+                        submit = update
+                            || (field.lost_focus()
+                                && ui.input(|input| input.key_pressed(egui::Key::Enter)));
+                    });
+                });
+            });
         });
-    });
     submit
-}
-
-fn loading_row(ui: &mut egui::Ui, message: &str) {
-    ui.horizontal(|ui| {
-        ui.spinner();
-        ui.label(egui::RichText::new(message).size(14.0).color(MUTED));
-    });
-    ui.ctx().request_repaint();
-}
-
-fn accent_button(ui: &mut egui::Ui, label: &str, height: f32) -> egui::Response {
-    let galley =
-        ui.painter()
-            .layout_no_wrap(label.to_owned(), egui::FontId::proportional(14.0), TEXT);
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(galley.size().x + 28.0, height),
-        egui::Sense::click(),
-    );
-    let fill = if response.hovered() {
-        ACCENT.gamma_multiply(1.12)
-    } else {
-        ACCENT
-    };
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::same(super::theme::RADIUS), fill);
-    ui.painter().galley(
-        egui::pos2(
-            rect.center().x - galley.size().x / 2.0,
-            rect.center().y - galley.size().y / 2.0,
-        ),
-        galley,
-        TEXT,
-    );
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }

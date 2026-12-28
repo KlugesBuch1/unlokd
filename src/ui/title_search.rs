@@ -4,7 +4,7 @@ use eframe::egui::{self};
 use egui_lucide::Lucide;
 
 use super::UnlokdApp;
-use super::theme::{ACCENT, ERROR, MUTED, TEXT};
+use super::theme::{self, ERROR, MUTED, TEXT};
 use crate::xbox::achievements::{UnlockStyle, fetch_unlock_style};
 use crate::xbox::titles::{CatalogPage, Title, TitleLookup, parse_title_id, single_title_id};
 
@@ -133,23 +133,17 @@ impl TitleSearch {
 }
 
 impl UnlokdApp {
-    pub(super) fn title_search_page(&mut self, ui: &mut egui::Ui) {
-        let mut submit = false;
-        let mut more = false;
-        ui.horizontal(|ui| {
-            let field = super::theme::search_field(
-                ui,
-                &mut self.title_search.query,
-                "Title ID or name",
-                320.0,
-            );
-            let enter = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-            if enter || search_button(ui, "Search", super::theme::SEARCH_OUTER_HEIGHT).clicked() {
-                submit = true;
-            }
-        });
-        ui.add_space(8.0);
+    /// The search field for every game on Xbox. True when a search was asked for.
+    pub(super) fn title_search_bar(&mut self, ui: &mut egui::Ui) -> bool {
+        let field =
+            theme::search_field(ui, &mut self.title_search.query, "Name or Title ID", 300.0);
+        let enter = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+        theme::primary_button(ui, "Search", true, theme::SEARCH_OUTER_HEIGHT).clicked() || enter
+    }
 
+    pub(super) fn title_search_results(&mut self, ui: &mut egui::Ui, submit: bool) {
+        let mut more = false;
+        let mut open = None;
         if self.title_search.query != self.title_search.seen {
             self.title_search.seen = self.title_search.query.clone();
             self.title_search.copied_id = None;
@@ -176,30 +170,18 @@ impl UnlokdApp {
 
         let query = self.title_search.query.trim().to_owned();
         if query.is_empty() {
-            ui.label(
-                egui::RichText::new("Search games by name or Title ID.")
-                    .size(15.0)
-                    .color(MUTED),
-            );
+            theme::empty(ui, Lucide::Search, "Search games by name or Title ID.");
             return;
         }
         if self.title_search.searched != query {
-            ui.label(
-                egui::RichText::new("Press Enter to search.")
-                    .size(15.0)
-                    .color(MUTED),
-            );
+            theme::empty(ui, Lucide::CornerDownLeft, "Press Enter to search.");
             return;
         }
 
         if self.title_search.pending && !self.title_search.loading_more {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label(
-                    egui::RichText::new("Searching Xbox Live…")
-                        .size(14.0)
-                        .color(MUTED),
-                );
+                ui.label(egui::RichText::new("Searching…").size(14.0).color(MUTED));
             });
             ui.ctx().request_repaint();
             return;
@@ -211,11 +193,7 @@ impl UnlokdApp {
         }
 
         if self.title_search.missing && self.title_search.results.is_empty() {
-            ui.label(
-                egui::RichText::new("Title not found")
-                    .size(15.0)
-                    .color(MUTED),
-            );
+            theme::empty(ui, Lucide::SearchX, "No game found.");
             return;
         }
 
@@ -239,7 +217,12 @@ impl UnlokdApp {
             egui::Layout::left_to_right(egui::Align::Min),
             |ui| {
                 let list_w = if show_detail {
-                    (ui.available_width() - DETAIL_W - GAP).max(220.0)
+                    (ui.available_width()
+                        - DETAIL_W
+                        - GAP
+                        - 2.0 * ui.spacing().item_spacing.x
+                        - 2.0)
+                        .max(220.0)
                 } else {
                     ui.available_width()
                 };
@@ -272,7 +255,7 @@ impl UnlokdApp {
                                     });
                                     ui.ctx().request_repaint();
                                 } else if self.title_search.can_reveal_more()
-                                    && search_button(ui, "More", 32.0).clicked()
+                                    && theme::plain_button(ui, "More", true, 34.0).clicked()
                                 {
                                     more = true;
                                 }
@@ -303,7 +286,9 @@ impl UnlokdApp {
                         self.title_search.kind_for.as_deref() == Some(id)
                             && self.title_search.kind_rx.is_some()
                     });
-                    detail_panel(ui, title, kind, loading, height, &mut copied);
+                    if detail_panel(ui, title, kind, loading, height, &mut copied) {
+                        open = Some(title.clone());
+                    }
                 }
             },
         );
@@ -314,6 +299,10 @@ impl UnlokdApp {
             self.title_search.selected = select;
             let ctx = ui.ctx().clone();
             self.ensure_unlock_style(ctx, id);
+        }
+        if let Some(title) = open {
+            let ctx = ui.ctx().clone();
+            self.open_game_achievements(ctx, title);
         }
         if more {
             let ctx = ui.ctx().clone();
@@ -443,7 +432,7 @@ impl UnlokdApp {
         if let Some(title_id) = single_title_id(&query) {
             self.title_search.exact = true;
             if self.signed_in_xuid().is_none() {
-                self.title_search.error = Some("Sign in on Home to look up a Title ID.".into());
+                self.title_search.error = Some("Sign in to look up a Title ID.".into());
                 return;
             }
             self.spawn_exact_lookup(ctx, title_id);
@@ -595,14 +584,14 @@ fn result_row(ui: &mut egui::Ui, title: &Title, selected: bool) -> egui::Respons
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), 44.0), egui::Sense::click());
     let fill = if selected {
-        super::theme::ACCENT.gamma_multiply(0.22)
+        theme::CARD_RAISED
     } else if response.hovered() {
-        super::theme::CARD_HOVER
+        theme::CARD_HOVER
     } else {
-        super::theme::CARD
+        theme::CARD
     };
     ui.painter()
-        .rect_filled(rect, egui::CornerRadius::same(super::theme::RADIUS), fill);
+        .rect_filled(rect, egui::CornerRadius::same(theme::RADIUS), fill);
     let inner = rect.shrink2(egui::vec2(12.0, 0.0));
     let id_galley =
         ui.painter()
@@ -640,50 +629,32 @@ fn detail_panel(
     loading: bool,
     height: f32,
     copied: &mut Option<String>,
-) {
+) -> bool {
+    let mut open = false;
     ui.allocate_ui_with_layout(
         egui::vec2(DETAIL_W, height),
         egui::Layout::top_down(egui::Align::Min),
         |ui| {
-            super::theme::card_frame()
+            theme::card_frame()
                 .inner_margin(egui::Margin::same(14))
                 .show(ui, |ui| {
                     ui.set_width(DETAIL_W - 28.0);
-                    let cover = 168.0;
-                    let image =
-                        egui::Rect::from_min_size(ui.cursor().min, egui::vec2(cover, cover));
-                    ui.allocate_exact_size(image.size(), egui::Sense::hover());
-                    if let Some(url) = title.cover_url() {
-                        egui::Image::from_uri(url)
-                            .fit_to_exact_size(image.size())
-                            .corner_radius(10)
-                            .paint_at(ui, image);
-                    } else {
-                        ui.painter().rect_filled(
-                            image,
-                            egui::CornerRadius::same(10),
-                            super::theme::CARD_RAISED,
-                        );
-                        Lucide::Gamepad2
-                            .size(28.0)
-                            .color(MUTED)
-                            .stroke_width(2.0)
-                            .image()
-                            .paint_at(
-                                ui,
-                                egui::Rect::from_center_size(
-                                    image.center(),
-                                    egui::vec2(28.0, 28.0),
-                                ),
-                            );
-                    }
+                    let (image, _) = ui.allocate_exact_size(
+                        egui::Vec2::splat(DETAIL_W - 28.0),
+                        egui::Sense::hover(),
+                    );
+                    theme::cover(ui, image, title.cover_url(), egui::CornerRadius::same(8));
                     ui.add_space(12.0);
                     let name = title
                         .name
                         .as_deref()
                         .filter(|name| !name.is_empty())
                         .unwrap_or("Unknown");
-                    ui.label(egui::RichText::new(name).size(16.0).strong().color(TEXT));
+                    ui.label(
+                        egui::RichText::new(name)
+                            .font(theme::bold(16.0))
+                            .color(TEXT),
+                    );
                     ui.add_space(8.0);
                     let id = title.title_id.as_deref().filter(|id| !id.is_empty());
                     ui.label(
@@ -693,12 +664,20 @@ fn detail_panel(
                     );
                     ui.add_space(10.0);
                     let copied_this = id.is_some_and(|value| copied.as_deref() == Some(value));
-                    if copy_button(ui, copied_this).clicked()
-                        && let Some(id) = id
-                    {
-                        ui.ctx().copy_text(id.to_owned());
-                        *copied = Some(id.to_owned());
-                    }
+                    ui.horizontal(|ui| {
+                        open = theme::primary_button(ui, "Open", id.is_some(), 34.0).clicked();
+                        let label = if copied_this {
+                            "Copied"
+                        } else {
+                            "Copy Title ID"
+                        };
+                        if theme::plain_button(ui, label, id.is_some(), 34.0).clicked()
+                            && let Some(id) = id
+                        {
+                            ui.ctx().copy_text(id.to_owned());
+                            *copied = Some(id.to_owned());
+                        }
+                    });
                     ui.add_space(14.0);
                     ui.label(egui::RichText::new("Type").size(12.0).color(MUTED));
                     match kind {
@@ -721,7 +700,7 @@ fn detail_panel(
                         }
                         None => {
                             ui.label(
-                                egui::RichText::new("Sign in on Home to check this title.")
+                                egui::RichText::new("Sign in to check this title.")
                                     .size(13.0)
                                     .color(MUTED),
                             );
@@ -730,52 +709,5 @@ fn detail_panel(
                 });
         },
     );
-}
-
-fn copy_button(ui: &mut egui::Ui, copied: bool) -> egui::Response {
-    let (rect, response) =
-        ui.allocate_exact_size(egui::vec2(ui.available_width(), 32.0), egui::Sense::click());
-    let fill = if response.hovered() {
-        ACCENT.gamma_multiply(1.12)
-    } else {
-        ACCENT
-    };
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::same(super::theme::RADIUS), fill);
-    ui.painter().text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        if copied { "Copied" } else { "Copy Title ID" },
-        egui::FontId::proportional(13.0),
-        TEXT,
-    );
-    if response.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    response
-}
-
-fn search_button(ui: &mut egui::Ui, label: &str, height: f32) -> egui::Response {
-    let font = egui::FontId::proportional(14.0);
-    let galley = ui.painter().layout_no_wrap(label.to_owned(), font, TEXT);
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(galley.size().x + 28.0, height),
-        egui::Sense::click(),
-    );
-    let fill = if response.hovered() {
-        ACCENT.gamma_multiply(1.12)
-    } else {
-        ACCENT
-    };
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::same(super::theme::RADIUS), fill);
-    ui.painter().galley(
-        egui::pos2(
-            rect.center().x - galley.size().x / 2.0,
-            rect.center().y - galley.size().y / 2.0,
-        ),
-        galley,
-        TEXT,
-    );
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    open
 }

@@ -4,7 +4,7 @@ use eframe::egui::{self, Color32};
 use egui_lucide::Lucide;
 
 use super::UnlokdApp;
-use super::theme::{ACCENT, ERROR, MUTED, TEXT, WARN};
+use super::theme::{self, ACCENT, ERROR, GOLD, MUTED, TEXT, WARN};
 use crate::xbox::achievements::{
     Achievement, ProgressState, ProgressStatus, TitleAchievements, UnlockStyle,
 };
@@ -261,18 +261,16 @@ impl UnlokdApp {
         }
         let mut submit = false;
         ui.horizontal(|ui| {
-            let field = super::theme::search_field(
-                ui,
-                &mut self.achievements_page.query,
-                "Title ID",
-                320.0,
-            );
+            let field =
+                theme::search_field(ui, &mut self.achievements_page.query, "Title ID", 320.0);
             let enter = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-            if enter || accent_button(ui, "Search", super::theme::SEARCH_OUTER_HEIGHT).clicked() {
+            if enter
+                || theme::primary_button(ui, "Search", true, theme::SEARCH_OUTER_HEIGHT).clicked()
+            {
                 submit = true;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if accent_button(ui, "Open Auto Unlock", super::theme::SEARCH_OUTER_HEIGHT)
+                if theme::plain_button(ui, "Open in Auto Unlock", true, theme::SEARCH_OUTER_HEIGHT)
                     .clicked()
                 {
                     let id = self
@@ -302,19 +300,15 @@ impl UnlokdApp {
         let query = self.achievements_page.query.trim().to_owned();
         if query.is_empty() {
             let message = if self.signed_in_xuid().is_none() {
-                "Sign in on Home, then search by Title ID."
+                "Sign in, then search by Title ID."
             } else {
-                "Search by Title ID to open a game."
+                "Pick a game under Games, or enter its Title ID."
             };
-            ui.label(egui::RichText::new(message).size(15.0).color(MUTED));
+            theme::empty(ui, Lucide::Trophy, message);
             return;
         }
         if self.achievements_page.searched != query {
-            ui.label(
-                egui::RichText::new("Press Enter to load this title.")
-                    .size(15.0)
-                    .color(MUTED),
-            );
+            theme::empty(ui, Lucide::CornerDownLeft, "Press Enter to open this game.");
             return;
         }
         if let Some(err) = &self.achievements_page.search_error {
@@ -390,11 +384,11 @@ impl UnlokdApp {
             game_header(ui, &title, None, None);
             ui.add_space(12.0);
             if loading {
-                loading_row(ui, "Loading achievements…");
+                theme::loading(ui, "Loading achievements…");
             } else if let Some(err) = error.as_deref() {
                 ui.label(egui::RichText::new(err).size(14.0).color(ERROR));
                 ui.add_space(8.0);
-                if accent_button(ui, "Retry", 32.0).clicked() {
+                if theme::plain_button(ui, "Retry", true, 34.0).clicked() {
                     retry = true;
                 }
             }
@@ -430,8 +424,7 @@ impl UnlokdApp {
         if self.signed_in_xuid().is_none() {
             self.achievements_page.cancel();
             self.achievements_page.selected = None;
-            self.achievements_page.search_error =
-                Some("Sign in on Home to load achievements.".into());
+            self.achievements_page.search_error = Some("Sign in to load achievements.".into());
             return;
         }
         let Some(title_id) = single_title_id(&query) else {
@@ -523,8 +516,7 @@ impl UnlokdApp {
             return;
         };
         let Some(xuid) = self.signed_in_xuid() else {
-            self.achievements_page.unlock_error =
-                Some("Sign in on Home to unlock achievements.".into());
+            self.achievements_page.unlock_error = Some("Sign in to unlock achievements.".into());
             return;
         };
         let Some(xbox) = self.xbox.as_ref() else {
@@ -629,8 +621,7 @@ impl UnlokdApp {
             return;
         };
         let Some(xuid) = self.signed_in_xuid() else {
-            self.achievements_page.unlock_error =
-                Some("Sign in on Home to unlock achievements.".into());
+            self.achievements_page.unlock_error = Some("Sign in to unlock achievements.".into());
             return;
         };
         let Some(xbox) = self.xbox.as_ref() else {
@@ -726,8 +717,7 @@ impl UnlokdApp {
     fn spawn_game(&mut self, ctx: egui::Context, title_id: u64, lookup: bool) {
         let Some(xuid) = self.signed_in_xuid() else {
             self.achievements_page.cancel();
-            self.achievements_page.board_error =
-                Some("Sign in on Home to load achievements.".into());
+            self.achievements_page.board_error = Some("Sign in to load achievements.".into());
             return;
         };
         let Some(authorization) = self.xbox.as_ref().map(|xbox| xbox.authorization.clone()) else {
@@ -1004,10 +994,11 @@ fn game_header(
 ) -> Option<UnlockAllAction> {
     let width = ui.available_width();
     let mut action = None;
-    super::theme::card_frame().show(ui, |ui| {
-        ui.set_width((width - 32.0).max(0.0));
+    theme::card_frame().show(ui, |ui| {
+        ui.set_width((width - 34.0).max(0.0));
         ui.horizontal_top(|ui| {
-            cover(ui, title, 72.0);
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(88.0, 88.0), egui::Sense::hover());
+            theme::cover(ui, rect, title.cover_url(), egui::CornerRadius::same(8));
             ui.add_space(14.0);
             ui.vertical(|ui| {
                 ui.set_width(ui.available_width());
@@ -1017,7 +1008,11 @@ fn game_header(
                     .map(str::trim)
                     .filter(|name| !name.is_empty())
                     .unwrap_or("Unknown");
-                ui.label(egui::RichText::new(name).size(20.0).strong().color(TEXT));
+                ui.label(
+                    egui::RichText::new(name)
+                        .font(theme::bold(20.0))
+                        .color(TEXT),
+                );
                 if let Some(id) = title.title_id.as_deref().filter(|id| !id.is_empty()) {
                     ui.label(egui::RichText::new(id).size(13.0).color(MUTED));
                 }
@@ -1028,22 +1023,25 @@ fn game_header(
                         let mark = 16.0;
                         let (rect, _) =
                             ui.allocate_exact_size(egui::vec2(mark, mark), egui::Sense::hover());
-                        super::theme::gamerscore_icon(ui, rect);
+                        theme::gamerscore_icon(ui, rect);
                         ui.label(
                             egui::RichText::new(board.gamerscore_label())
-                                .size(15.0)
-                                .strong()
+                                .font(theme::bold(14.0))
                                 .color(TEXT),
                         );
                         ui.add_space(14.0);
                         ui.label(
                             egui::RichText::new(board.unlocked_label())
-                                .size(15.0)
+                                .size(14.0)
                                 .color(MUTED),
                         );
                     });
                     ui.add_space(8.0);
-                    progress_bar(ui, board.progress_fraction());
+                    let (rect, _) = ui.allocate_exact_size(
+                        egui::vec2(ui.available_width(), 6.0),
+                        egui::Sense::hover(),
+                    );
+                    theme::progress_bar(ui, rect, board.progress_fraction());
                     if let Some(unlock_all) = unlock_all {
                         ui.add_space(10.0);
                         action = unlock_all_row(ui, unlock_all);
@@ -1064,11 +1062,11 @@ fn unlock_all_row(ui: &mut egui::Ui, state: &UnlockAllUi) -> Option<UnlockAllAct
                     .size(13.0)
                     .color(MUTED),
             );
-            return action_button(ui, "Stop", true, 28.0)
+            return theme::plain_button(ui, "Stop", true, 34.0)
                 .clicked()
                 .then_some(UnlockAllAction::Stop);
         }
-        action_button(ui, "Unlock All", state.ready, 28.0)
+        theme::primary_button(ui, "Unlock all", state.ready, 34.0)
             .on_hover_text(
                 state
                     .hint
@@ -1080,129 +1078,17 @@ fn unlock_all_row(ui: &mut egui::Ui, state: &UnlockAllUi) -> Option<UnlockAllAct
     .inner
 }
 
-fn cover(ui: &mut egui::Ui, title: &Title, size: f32) {
-    let rect_size = egui::vec2(size, size);
-    let (rect, _) = ui.allocate_exact_size(rect_size, egui::Sense::hover());
-    if let Some(url) = title.cover_url() {
-        egui::Image::from_uri(url)
-            .fit_to_exact_size(rect_size)
-            .corner_radius(10)
-            .paint_at(ui, rect);
-    } else {
-        ui.painter().rect_filled(
-            rect,
-            egui::CornerRadius::same(10),
-            super::theme::CARD_RAISED,
-        );
-        Lucide::Gamepad2
-            .size(26.0)
-            .color(MUTED)
-            .stroke_width(1.75)
-            .image()
-            .paint_at(
-                ui,
-                egui::Rect::from_center_size(rect.center(), egui::vec2(26.0, 26.0)),
-            );
-    }
-}
-
-fn progress_bar(ui: &mut egui::Ui, fraction: f32) {
-    let fraction = fraction.clamp(0.0, 1.0);
-    let width = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 8.0), egui::Sense::hover());
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::same(4), super::theme::CARD_RAISED);
-    if fraction > 0.0 {
-        let mut fill = rect;
-        fill.set_width((rect.width() * fraction).clamp(4.0, rect.width()));
-        ui.painter()
-            .rect_filled(fill, egui::CornerRadius::same(4), ACCENT);
-    }
-}
-
 fn filter_row(
     ui: &mut egui::Ui,
     mut filter: AchievementFilter,
     list_query: &mut String,
 ) -> AchievementFilter {
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        for choice in AchievementFilter::ALL {
-            if filter_chip(ui, choice.label(), filter == choice).clicked() {
-                filter = choice;
-            }
-        }
-        ui.add_space(8.0);
-        list_search_field(ui, list_query);
+        let choices = AchievementFilter::ALL.map(|choice| (choice, choice.label()));
+        theme::segments(ui, &mut filter, &choices, theme::SEARCH_OUTER_HEIGHT);
+        theme::search_field(ui, list_query, "Search achievements", 260.0);
     });
     filter
-}
-
-fn list_search_field(ui: &mut egui::Ui, text: &mut String) -> egui::Response {
-    let height = 30.0;
-    let width = 220.0;
-    let icon = 14.0;
-    egui::Frame::new()
-        .fill(super::theme::CARD)
-        .stroke(egui::Stroke::new(1.0, super::theme::BORDER))
-        .corner_radius(egui::CornerRadius::same(super::theme::RADIUS))
-        .inner_margin(egui::Margin::symmetric(10, 0))
-        .show(ui, |ui| {
-            ui.set_width(width - 20.0);
-            ui.set_max_width(width - 20.0);
-            ui.set_min_height(height);
-            ui.set_max_height(height);
-            ui.horizontal_centered(|ui| {
-                ui.add(
-                    Lucide::Search
-                        .size(icon)
-                        .color(MUTED)
-                        .stroke_width(1.75)
-                        .image(),
-                );
-                ui.add(
-                    egui::TextEdit::singleline(text)
-                        .hint_text("Search achievements")
-                        .desired_width(width - 20.0 - icon - 8.0)
-                        .frame(egui::Frame::NONE)
-                        .font(egui::FontId::proportional(13.0))
-                        .vertical_align(egui::Align::Center)
-                        .margin(egui::Margin::ZERO)
-                        .min_size(egui::vec2(80.0, height)),
-                )
-            })
-            .inner
-        })
-        .inner
-}
-
-fn filter_chip(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
-    let color = if selected { TEXT } else { MUTED };
-    let galley =
-        ui.painter()
-            .layout_no_wrap(label.to_owned(), egui::FontId::proportional(13.0), color);
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(galley.size().x + 22.0, 32.0),
-        egui::Sense::click(),
-    );
-    let fill = if selected {
-        ACCENT.gamma_multiply(0.22)
-    } else if response.hovered() {
-        super::theme::CARD_HOVER
-    } else {
-        super::theme::CARD
-    };
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::same(super::theme::RADIUS), fill);
-    ui.painter().galley(
-        egui::pos2(
-            rect.center().x - galley.size().x / 2.0,
-            rect.center().y - galley.size().y / 2.0,
-        ),
-        galley,
-        color,
-    );
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 fn achievement_list(
@@ -1226,7 +1112,7 @@ fn achievement_list(
         } else {
             "No achievements match."
         };
-        ui.label(egui::RichText::new(message).size(15.0).color(MUTED));
+        theme::empty(ui, Lucide::Trophy, message);
         return None;
     }
 
@@ -1298,11 +1184,11 @@ fn achievement_card(
     let (rect, response) = ui.allocate_exact_size(egui::vec2(card_w, CARD_H), egui::Sense::hover());
     let unlocked = achievement.is_unlocked();
     let fill = if response.hovered() {
-        super::theme::CARD_HOVER
+        theme::CARD_HOVER
     } else if unlocked {
-        super::theme::SIDEBAR
+        theme::SIDEBAR
     } else {
-        super::theme::CARD
+        theme::CARD
     };
     ui.painter()
         .rect_filled(rect, egui::CornerRadius::same(10), fill);
@@ -1317,7 +1203,7 @@ fn achievement_card(
 
     let text_left = icon_rect.right() + 10.0;
     let text_width = (inner.right() - text_left).max(40.0);
-    let badge_color = if unlocked { MUTED } else { TEXT };
+    let badge_color = if unlocked { MUTED } else { GOLD };
     let badge_galley = ui.painter().layout_no_wrap(
         achievement.gamerscore.to_string(),
         egui::FontId::proportional(12.0),
@@ -1334,12 +1220,8 @@ fn achievement_card(
         score_w
     };
     let name_w = (text_width - right_w - 8.0).max(24.0);
-    let name_color = if unlocked {
-        Color32::from_rgb(176, 180, 190)
-    } else {
-        TEXT
-    };
-    let name = fit_line(ui, &achievement.name, 13.5, name_color, name_w);
+    let name_color = if unlocked { theme::MUTED } else { TEXT };
+    let name = theme::fit_line(ui, &achievement.name, theme::bold(13.5), name_color, name_w);
     let name_y = inner.top();
     ui.painter()
         .galley(egui::pos2(text_left, name_y), name, name_color);
@@ -1352,7 +1234,7 @@ fn achievement_card(
         ),
         egui::vec2(mark, mark),
     );
-    super::theme::gamerscore_icon(ui, mark_rect);
+    theme::gamerscore_icon(ui, mark_rect);
     ui.painter().galley(
         egui::pos2(
             mark_rect.right() + 4.0,
@@ -1363,7 +1245,7 @@ fn achievement_card(
     );
 
     let detail = if unlocked {
-        Color32::from_rgb(126, 132, 144)
+        theme::MUTED.gamma_multiply(0.75)
     } else {
         MUTED
     };
@@ -1373,7 +1255,13 @@ fn achievement_card(
     } else {
         description.as_str()
     };
-    let description = fit_line(ui, description, 12.0, detail, name_w);
+    let description = theme::fit_line(
+        ui,
+        description,
+        egui::FontId::proportional(12.0),
+        detail,
+        name_w,
+    );
     ui.painter()
         .galley(egui::pos2(text_left, name_y + 20.0), description, detail);
 
@@ -1382,7 +1270,13 @@ fn achievement_card(
     } else {
         text_width
     };
-    let meta = fit_line(ui, &meta_line(achievement), 11.0, detail, meta_w);
+    let meta = theme::fit_line(
+        ui,
+        &meta_line(achievement),
+        egui::FontId::proportional(11.0),
+        detail,
+        meta_w,
+    );
     ui.painter()
         .galley(egui::pos2(text_left, name_y + 38.0), meta, detail);
 
@@ -1401,25 +1295,30 @@ fn achievement_card(
                 egui::Sense::hover()
             },
         );
-        let fill = if pending || !unlocks_enabled {
-            super::theme::BORDER
-        } else if click.hovered() {
-            ACCENT.gamma_multiply(1.12)
+        click.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::WidgetType::Button,
+                unlocks_enabled,
+                format!("Unlock {}", achievement.name),
+            )
+        });
+        // Quiet until pointed at, since there is one of these on every card.
+        let hot = click.hovered() || click.has_focus();
+        let (fill, label) = if pending || !unlocks_enabled {
+            (theme::BORDER, MUTED)
+        } else if hot {
+            (ACCENT, theme::ON_ACCENT)
         } else {
-            ACCENT
+            (ACCENT.gamma_multiply(0.16), ACCENT)
         };
         ui.painter()
             .rect_filled(button, egui::CornerRadius::same(5), fill);
         ui.painter().text(
             button.center(),
             egui::Align2::CENTER_CENTER,
-            if pending { "..." } else { "Unlock" },
-            egui::FontId::proportional(12.0),
-            if pending || !unlocks_enabled {
-                MUTED
-            } else {
-                TEXT
-            },
+            if pending { "…" } else { "Unlock" },
+            theme::bold(12.0),
+            label,
         );
         let hovered = click.hovered();
         let clicked = click.clicked();
@@ -1445,8 +1344,8 @@ fn paint_icon(ui: &egui::Ui, rect: egui::Rect, url: Option<&str>, unlocked: bool
     } else {
         ui.painter().rect_filled(
             rect,
-            egui::CornerRadius::same(super::theme::RADIUS),
-            super::theme::CARD_RAISED,
+            egui::CornerRadius::same(theme::RADIUS),
+            theme::CARD_RAISED,
         );
         Lucide::Trophy
             .size(18.0)
@@ -1461,32 +1360,10 @@ fn paint_icon(ui: &egui::Ui, rect: egui::Rect, url: Option<&str>, unlocked: bool
     if unlocked {
         ui.painter().rect_filled(
             rect,
-            egui::CornerRadius::same(super::theme::RADIUS),
-            Color32::from_rgba_unmultiplied(20, 21, 26, 120),
+            egui::CornerRadius::same(theme::RADIUS),
+            Color32::from_rgba_unmultiplied(10, 12, 19, 120),
         );
     }
-}
-
-fn fit_line(
-    ui: &egui::Ui,
-    text: &str,
-    size: f32,
-    color: Color32,
-    width: f32,
-) -> std::sync::Arc<egui::Galley> {
-    let text = text.replace(['\n', '\r'], " ");
-    let mut job = egui::text::LayoutJob::single_section(
-        text,
-        egui::TextFormat {
-            font_id: egui::FontId::proportional(size),
-            color,
-            ..Default::default()
-        },
-    );
-    job.wrap.max_width = width.max(1.0);
-    job.wrap.max_rows = 1;
-    job.wrap.break_anywhere = true;
-    ui.painter().layout_job(job)
 }
 
 fn hover_text(achievement: &Achievement) -> String {
@@ -1527,54 +1404,5 @@ fn format_unlocked(raw: &str) -> String {
         format!("{} {}", &raw[..10], &raw[11..16])
     } else {
         raw.to_owned()
-    }
-}
-
-fn loading_row(ui: &mut egui::Ui, message: &str) {
-    ui.horizontal(|ui| {
-        ui.spinner();
-        ui.label(egui::RichText::new(message).size(14.0).color(MUTED));
-    });
-    ui.ctx().request_repaint();
-}
-
-fn accent_button(ui: &mut egui::Ui, label: &str, height: f32) -> egui::Response {
-    action_button(ui, label, true, height)
-}
-
-fn action_button(ui: &mut egui::Ui, label: &str, enabled: bool, height: f32) -> egui::Response {
-    let color = if enabled { TEXT } else { MUTED };
-    let galley =
-        ui.painter()
-            .layout_no_wrap(label.to_owned(), egui::FontId::proportional(14.0), color);
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(galley.size().x + 28.0, height),
-        if enabled {
-            egui::Sense::click()
-        } else {
-            egui::Sense::hover()
-        },
-    );
-    let fill = if !enabled {
-        super::theme::BORDER
-    } else if response.hovered() {
-        ACCENT.gamma_multiply(1.12)
-    } else {
-        ACCENT
-    };
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::same(super::theme::RADIUS), fill);
-    ui.painter().galley(
-        egui::pos2(
-            rect.center().x - galley.size().x / 2.0,
-            rect.center().y - galley.size().y / 2.0,
-        ),
-        galley,
-        color,
-    );
-    if enabled {
-        response.on_hover_cursor(egui::CursorIcon::PointingHand)
-    } else {
-        response
     }
 }

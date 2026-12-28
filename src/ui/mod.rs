@@ -19,7 +19,7 @@ use crate::xbox::titles::{GameFilter, TitlesList};
 use eframe::egui;
 use home::{AuthState, AuthUpdate};
 use page::Page;
-use theme::{ACCENT, CANVAS};
+use theme::CANVAS;
 
 struct ProfileLoad {
     xbox: XboxAuthorization,
@@ -64,6 +64,7 @@ pub struct UnlokdApp {
     restoring: bool,
     interactive_pending: bool,
     games_search: String,
+    search_all: bool,
     games_filter: GameFilter,
     titles: Option<TitlesList>,
     titles_error: Option<String>,
@@ -91,7 +92,7 @@ impl UnlokdApp {
         theme::apply(&cc.egui_ctx);
         let mut app = Self {
             runtime,
-            page: Page::Home,
+            page: Page::Games,
             config,
             auth: AuthState::Disconnected,
             token: None,
@@ -107,6 +108,7 @@ impl UnlokdApp {
             restoring: false,
             interactive_pending: false,
             games_search: String::new(),
+            search_all: false,
             games_filter: GameFilter::All,
             titles: None,
             titles_error: None,
@@ -241,6 +243,7 @@ impl UnlokdApp {
         self.xbox = None;
         self.clear_titles();
         self.games_search.clear();
+        self.search_all = false;
         self.games_filter = GameFilter::All;
         self.title_search.clear();
         self.achievements_page.clear();
@@ -385,52 +388,41 @@ impl UnlokdApp {
         if self.page != Page::Achievements {
             self.stop_unlock_all();
         }
-        ui.label(
-            egui::RichText::new(self.page.title())
-                .size(28.0)
-                .strong()
-                .color(theme::TEXT),
-        );
-        ui.add_space(10.0);
-
-        let (bar, _) = ui.allocate_exact_size(egui::vec2(32.0, 2.0), egui::Sense::hover());
-        ui.painter()
-            .rect_filled(bar, egui::CornerRadius::same(1), ACCENT);
-
-        ui.add_space(18.0);
-        if let Some(notice) = &self.events_sync {
-            ui.label(egui::RichText::new(notice).size(14.0).color(theme::MUTED));
-            ui.add_space(12.0);
-        }
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(self.page.title())
+                    .font(theme::bold(24.0))
+                    .color(theme::TEXT),
+            );
+            if let Some(notice) = &self.events_sync {
+                ui.add_space(12.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(notice).size(12.5).color(theme::MUTED),
+                        )
+                        .truncate(),
+                    );
+                });
+            }
+        });
+        ui.add_space(14.0);
         if let Some(notice) = &self.event_notice {
             ui.label(egui::RichText::new(notice).size(14.0).color(theme::TEXT));
             ui.add_space(12.0);
         }
 
-        if self.page == Page::Home {
-            self.home_page(ui);
-        } else if self.page == Page::Games {
-            self.games_page(ui);
-        } else if self.page == Page::TitleSearch {
-            self.title_search_page(ui);
-        } else if self.page == Page::Settings {
-            self.settings_form(ui);
-        } else if self.page == Page::Achievements {
-            self.achievements_page(ui);
-        } else if self.page == Page::Stats {
-            self.stats_page(ui);
-        } else if self.page == Page::AutoUnlock {
-            self.auto_unlock_page(ui);
-        } else if self.page == Page::Spoofing {
-            self.spoofing_page(ui);
-        } else if self.page == Page::Gamerpic {
-            self.gamerpic_page(ui);
-        } else {
-            ui.label(
-                egui::RichText::new("Nothing here yet.")
-                    .size(15.0)
-                    .color(theme::MUTED),
-            );
+        let signed_in = matches!(self.auth, AuthState::Authenticated { .. });
+        match self.page {
+            Page::Settings => self.settings_form(ui),
+            _ if !signed_in => self.sign_in_view(ui),
+            Page::Games => self.games_page(ui),
+            Page::Achievements => self.achievements_page(ui),
+            Page::AutoUnlock => self.auto_unlock_page(ui),
+            Page::Spoofing => self.spoofing_page(ui),
+            Page::Stats => self.stats_page(ui),
+            Page::Gamerpic => self.gamerpic_page(ui),
+            Page::Account => self.account_page(ui),
         }
     }
 }
@@ -481,14 +473,14 @@ impl eframe::App for UnlokdApp {
         titlebar::title_bar(ui);
         egui::Panel::left("sidebar")
             .resizable(false)
-            .show_separator_line(true)
-            .default_size(252.0)
-            .min_size(252.0)
-            .max_size(252.0)
+            .show_separator_line(false)
+            .default_size(96.0)
+            .min_size(96.0)
+            .max_size(96.0)
             .frame(
                 egui::Frame::new()
                     .fill(theme::SIDEBAR)
-                    .inner_margin(egui::Margin::symmetric(14, 18)),
+                    .inner_margin(egui::Margin::symmetric(8, 8)),
             )
             .show(ui, |ui| self.sidebar(ui));
 
@@ -496,7 +488,7 @@ impl eframe::App for UnlokdApp {
             .frame(
                 egui::Frame::new()
                     .fill(CANVAS)
-                    .inner_margin(egui::Margin::same(32)),
+                    .inner_margin(egui::Margin::symmetric(28, 20)),
             )
             .show(ui, |ui| self.content(ui));
         event_drop_overlay(ui.ctx());
@@ -517,7 +509,7 @@ fn event_drop_overlay(ctx: &egui::Context) {
     painter.rect_filled(
         rect,
         egui::CornerRadius::ZERO,
-        egui::Color32::from_rgba_unmultiplied(20, 21, 26, 210),
+        egui::Color32::from_rgba_unmultiplied(15, 17, 25, 220),
     );
     painter.text(
         rect.center(),

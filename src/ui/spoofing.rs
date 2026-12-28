@@ -5,7 +5,7 @@ use egui_lucide::Lucide;
 
 use super::UnlokdApp;
 use super::home::AuthState;
-use super::theme::{ACCENT, ERROR, MUTED, TEXT, WARN};
+use super::theme::{self, ERROR, MUTED, TEXT, WARN};
 use crate::auth::XboxAuthorization;
 use crate::xbox::presence::{HeartbeatControl, HeartbeatNote, HeartbeatSession, spawn_heartbeat};
 use crate::xbox::titles::{Title, parse_title_id};
@@ -81,7 +81,6 @@ impl UnlokdApp {
         if self.spoof.live {
             ui.ctx().request_repaint_after(Duration::from_millis(200));
         }
-        ui.set_max_width(640.0);
 
         if let Some(reason) = self.spoof_block_reason() {
             ui.label(egui::RichText::new(reason).size(15.0).color(MUTED));
@@ -93,8 +92,7 @@ impl UnlokdApp {
         let mut stop = false;
 
         ui.horizontal(|ui| {
-            let title_id =
-                super::theme::search_field(ui, &mut self.spoof.title_id, "Title ID", 320.0);
+            let title_id = theme::search_field(ui, &mut self.spoof.title_id, "Title ID", 320.0);
             if title_id.lost_focus() {
                 restart = true;
                 if ui.input(|input| input.key_pressed(egui::Key::Enter)) {
@@ -102,11 +100,16 @@ impl UnlokdApp {
                 }
             }
             let label = if self.spoof.live {
-                "Stop Spoofing"
+                "Stop"
             } else {
-                "Start Spoofing"
+                "Start spoofing"
             };
-            if accent_button(ui, label, super::theme::SEARCH_OUTER_HEIGHT).clicked() {
+            let button = if self.spoof.live {
+                theme::plain_button(ui, label, true, theme::SEARCH_OUTER_HEIGHT)
+            } else {
+                theme::primary_button(ui, label, true, theme::SEARCH_OUTER_HEIGHT)
+            };
+            if button.clicked() {
                 if self.spoof.live {
                     stop = true;
                 } else {
@@ -118,6 +121,12 @@ impl UnlokdApp {
         if self.spoof.live {
             ui.add_space(18.0);
             cover_card(ui, &self.spoof);
+        } else if self.spoof.error.is_none() {
+            theme::empty(
+                ui,
+                Lucide::ClockPlus,
+                "Enter a Title ID to show up as playing that game and add to its time played.",
+            );
         }
 
         if let Some(err) = &self.spoof.error {
@@ -389,7 +398,7 @@ impl UnlokdApp {
         };
         let Some(xuid) = self.signed_in_xuid() else {
             self.halt_heartbeat();
-            self.spoof.error = Some("Sign in on Home to spoof presence.".into());
+            self.spoof.error = Some("Sign in to spoof presence.".into());
             return;
         };
         let Some(authorization) = self.xbox.as_ref().map(|xbox| xbox.authorization.clone()) else {
@@ -528,7 +537,7 @@ impl UnlokdApp {
             return Some("Developer preview does not send Xbox Live heartbeats.");
         }
         if !matches!(self.auth, AuthState::Authenticated { .. }) {
-            return Some("Sign in on Home to spoof presence.");
+            return Some("Sign in to spoof presence.");
         }
         if self.signed_in_xuid().is_none() {
             return Some("Xbox profile has no XUID.");
@@ -604,16 +613,21 @@ fn art_from(title: &Title, title_id: u64) -> SpoofArt {
 }
 
 fn cover_card(ui: &mut egui::Ui, spoof: &SpoofState) {
-    super::theme::card_frame().show(ui, |ui| {
+    theme::card_frame().show(ui, |ui| {
         ui.horizontal(|ui| {
-            cover_image(ui, spoof.cover_url.as_deref());
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(168.0, 168.0), egui::Sense::hover());
+            theme::cover(
+                ui,
+                rect,
+                spoof.cover_url.clone(),
+                egui::CornerRadius::same(8),
+            );
             ui.add_space(8.0);
             ui.vertical(|ui| {
                 ui.add_space(4.0);
                 ui.label(
                     egui::RichText::new(&spoof.active_name)
-                        .size(20.0)
-                        .strong()
+                        .font(theme::bold(20.0))
                         .color(TEXT),
                 );
                 if let Some(title_id) = spoof.active_title {
@@ -640,36 +654,9 @@ fn cover_card(ui: &mut egui::Ui, spoof: &SpoofState) {
     });
 }
 
-fn cover_image(ui: &mut egui::Ui, url: Option<&str>) {
-    let size = egui::vec2(168.0, 168.0);
-    if let Some(url) = url {
-        ui.add(
-            egui::Image::from_uri(url)
-                .fit_to_exact_size(size)
-                .corner_radius(12),
-        );
-        return;
-    }
-    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-    ui.painter().rect_filled(
-        rect,
-        egui::CornerRadius::same(12),
-        super::theme::CARD_RAISED,
-    );
-    Lucide::Gamepad2
-        .size(32.0)
-        .color(MUTED)
-        .stroke_width(2.0)
-        .image()
-        .paint_at(
-            ui,
-            egui::Rect::from_center_size(rect.center(), egui::vec2(32.0, 32.0)),
-        );
-}
-
 fn fact(ui: &mut egui::Ui, label: &str, value: &str) {
     ui.label(egui::RichText::new(label).size(12.0).color(MUTED));
-    ui.label(egui::RichText::new(value).size(16.0).color(TEXT));
+    ui.label(egui::RichText::new(value).size(18.0).color(TEXT));
 }
 
 fn format_clock(elapsed: Duration) -> String {
@@ -689,30 +676,4 @@ fn format_played(played: Duration) -> String {
     } else {
         format!("{remainder}m")
     }
-}
-
-fn accent_button(ui: &mut egui::Ui, label: &str, height: f32) -> egui::Response {
-    let galley =
-        ui.painter()
-            .layout_no_wrap(label.to_owned(), egui::FontId::proportional(14.0), TEXT);
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(galley.size().x + 28.0, height),
-        egui::Sense::click(),
-    );
-    let fill = if response.hovered() {
-        ACCENT.gamma_multiply(1.12)
-    } else {
-        ACCENT
-    };
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::same(super::theme::RADIUS), fill);
-    ui.painter().galley(
-        egui::pos2(
-            rect.center().x - galley.size().x / 2.0,
-            rect.center().y - galley.size().y / 2.0,
-        ),
-        galley,
-        TEXT,
-    );
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
