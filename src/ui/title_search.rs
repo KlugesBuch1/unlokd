@@ -582,7 +582,7 @@ fn result_row(ui: &mut egui::Ui, title: &Title, selected: bool) -> egui::Respons
         .unwrap_or("Unknown");
     let id = title.title_id.as_deref().unwrap_or("—");
     let (rect, response) =
-        ui.allocate_exact_size(egui::vec2(ui.available_width(), 44.0), egui::Sense::click());
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 52.0), egui::Sense::click());
     let fill = if selected {
         theme::CARD_RAISED
     } else if response.hovered() {
@@ -592,27 +592,28 @@ fn result_row(ui: &mut egui::Ui, title: &Title, selected: bool) -> egui::Respons
     };
     ui.painter()
         .rect_filled(rect, egui::CornerRadius::same(theme::RADIUS), fill);
-    let inner = rect.shrink2(egui::vec2(12.0, 0.0));
+    let cover = egui::Rect::from_min_size(rect.min + egui::vec2(8.0, 6.0), egui::vec2(40.0, 40.0));
+    theme::cover(ui, cover, title.cover_url(), egui::CornerRadius::same(5));
+    let left = cover.right() + 12.0;
+    let right = rect.right() - 12.0;
     let id_galley =
         ui.painter()
             .layout_no_wrap(id.to_owned(), egui::FontId::proportional(12.0), MUTED);
-    let name_width = (inner.width() - id_galley.size().x - 16.0).max(40.0);
-    let name_galley = ui.painter().layout(
-        name.to_owned(),
+    let id_x = right - id_galley.size().x;
+    let name = theme::fit_line(
+        ui,
+        name,
         egui::FontId::proportional(14.0),
         TEXT,
-        name_width,
+        id_x - left - 16.0,
     );
     ui.painter().galley(
-        egui::pos2(inner.left(), inner.center().y - name_galley.size().y / 2.0),
-        name_galley,
+        egui::pos2(left, rect.center().y - name.size().y / 2.0),
+        name,
         TEXT,
     );
     ui.painter().galley(
-        egui::pos2(
-            inner.right() - id_galley.size().x,
-            inner.center().y - id_galley.size().y / 2.0,
-        ),
+        egui::pos2(id_x, rect.center().y - id_galley.size().y / 2.0),
         id_galley,
         MUTED,
     );
