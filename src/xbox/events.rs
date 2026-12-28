@@ -794,14 +794,32 @@ fn event_status(status: u16, body: &str) -> ProgressStatus {
     let Ok(value) = parse_event_json(body) else {
         return ProgressStatus::Updated;
     };
-    if value.get("acc").and_then(Value::as_u64) == Some(0) {
-        let snippet: String = body.chars().take(180).collect();
-        return ProgressStatus::Rejected(format!("events rejected the payload: {snippet}"));
-    }
-    if value
+    let Some(obj) = value.as_object() else {
+        return ProgressStatus::Updated;
+    };
+    let accepted = obj.get("acc").and_then(Value::as_u64);
+    let rejected = obj.get("rej").and_then(Value::as_u64);
+    let token_failure = obj
+        .get("TokenCrackingFailure")
+        .is_some_and(|value| !matches!(value, Value::Null | Value::Bool(false)));
+    let explicit_rejection = obj
+        .get("efi")
+        .and_then(Value::as_object)
+        .is_some_and(|efi| {
+            efi.values().any(|value| {
+                value.as_str() == Some("all")
+                    || value.as_array().is_some_and(|items| !items.is_empty())
+            })
+        });
+    let listed_errors = obj
         .get("errors")
         .and_then(Value::as_array)
-        .is_some_and(|errors| !errors.is_empty())
+        .is_some_and(|errors| !errors.is_empty());
+    if accepted == Some(0)
+        || rejected.is_some_and(|count| count > 0)
+        || token_failure
+        || explicit_rejection
+        || listed_errors
     {
         let snippet: String = body.chars().take(180).collect();
         return ProgressStatus::Rejected(format!("events rejected the payload: {snippet}"));
@@ -1096,6 +1114,30 @@ mod tests {
             ProgressStatus::Rejected(_)
         ));
         assert_eq!(event_status(401, ""), ProgressStatus::Unauthorized);
+    }
+
+    #[test]
+    fn collector_rejection_fields_are_honored() {
+        assert_eq!(
+            event_status(
+                200,
+                r#"{"acc":1,"rej":0,"TokenCrackingFailure":false,"efi":{}}"#
+            ),
+            ProgressStatus::Updated
+        );
+        assert_eq!(event_status(200, ""), ProgressStatus::Updated);
+        assert_eq!(event_status(200, "not json"), ProgressStatus::Updated);
+        for body in [
+            r#"{"acc":1,"rej":1}"#,
+            r#"{"acc":1,"TokenCrackingFailure":true}"#,
+            r#"{"acc":1,"efi":{"a":"all"}}"#,
+            r#"{"acc":1,"efi":{"a":["x"]}}"#,
+        ] {
+            assert!(
+                matches!(event_status(200, body), ProgressStatus::Rejected(_)),
+                "{body}"
+            );
+        }
     }
 
     #[test]
