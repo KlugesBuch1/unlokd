@@ -29,7 +29,7 @@ pub(crate) fn xbox_app_is_open() -> Result<bool, Error> {
     Ok(!xbox_app_pids()?.is_empty())
 }
 
-pub fn read_xbox_app_authorization() -> Result<String, Error> {
+pub(crate) fn read_xbox_app_authorizations() -> Result<Vec<String>, Error> {
     let started = std::time::Instant::now();
     let pids = xbox_app_pids()?;
     if pids.is_empty() {
@@ -49,12 +49,12 @@ pub fn read_xbox_app_authorization() -> Result<String, Error> {
         tokens.extend(tokens_in_process(process.0));
     }
 
-    let candidates = tokens.len();
-    let selected = select_app_token(tokens);
+    let raw_tokens = tokens.len();
+    let candidates = select_app_tokens(tokens);
     tracing::info!(
         processes = opened,
-        candidates,
-        found = selected.is_some(),
+        raw_tokens,
+        candidates = candidates.len(),
         elapsed_ms = started.elapsed().as_millis() as u64,
         "scanned xbox app for presence authorization"
     );
@@ -63,19 +63,29 @@ pub fn read_xbox_app_authorization() -> Result<String, Error> {
             "The Xbox app is running, but its authorization could not be read.".into(),
         ));
     }
-    selected.ok_or_else(|| Error::Xbox(APP_TOKEN_MISSING.into()))
+    if candidates.is_empty() {
+        return Err(Error::Xbox(APP_TOKEN_MISSING.into()));
+    }
+    Ok(candidates)
 }
 
-pub(crate) fn select_app_token(candidates: impl IntoIterator<Item = String>) -> Option<String> {
+pub(crate) fn select_app_tokens(candidates: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut counts = HashMap::<String, usize>::new();
     for token in candidates {
         *counts.entry(token).or_default() += 1;
     }
-    counts
+    let mut ranked: Vec<(String, usize)> = counts
         .into_iter()
         .filter(|(token, _)| token_is_current(token))
-        .max_by_key(|(token, count)| (*count > 3, token_expiry(token), *count))
-        .map(|(token, _)| token)
+        .collect();
+    ranked.sort_by(|(left_token, left_count), (right_token, right_count)| {
+        (*right_count > 3, token_expiry(right_token), *right_count).cmp(&(
+            *left_count > 3,
+            token_expiry(left_token),
+            *left_count,
+        ))
+    });
+    ranked.into_iter().map(|(token, _)| token).collect()
 }
 
 fn token_is_current(token: &str) -> bool {
@@ -344,12 +354,10 @@ mod tests {
     }
 
     #[test]
-    fn select_app_token_keeps_a_single_copy_and_prefers_repeated_copies() {
+    fn select_app_tokens_keep_a_single_copy_and_prefer_repeated_copies() {
         let single = sample_token("one");
-        assert_eq!(
-            select_app_token([single.clone()]).as_deref(),
-            Some(single.as_str())
-        );
+        let selected = select_app_tokens([single.clone()]);
+        assert_eq!(selected.first().map(String::as_str), Some(single.as_str()));
 
         let repeated = sample_token("rep");
         let twice = sample_token("two");
@@ -362,14 +370,17 @@ mod tests {
             repeated.clone(),
             repeated.clone(),
         ];
+        let selected = select_app_tokens(candidates);
         assert_eq!(
-            select_app_token(candidates).as_deref(),
+            selected.first().map(String::as_str),
             Some(repeated.as_str())
         );
+        assert!(selected.contains(&single));
+        assert!(selected.contains(&twice));
     }
 
     #[test]
-    fn select_app_token_skips_expired_candidates() {
+    fn select_app_tokens_skip_expired_candidates() {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
@@ -383,9 +394,7 @@ mod tests {
             expired.clone(),
             fresh.clone(),
         ];
-        assert_eq!(
-            select_app_token(candidates).as_deref(),
-            Some(fresh.as_str())
-        );
+        let selected = select_app_tokens(candidates);
+        assert_eq!(selected, vec![fresh]);
     }
 }

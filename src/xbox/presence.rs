@@ -128,7 +128,7 @@ async fn beat_once(
     let mut last = None;
     for try_index in 0..2 {
         if session.authorization.trim().is_empty() {
-            session.authorization = load_app_authorization()
+            session.authorization = load_app_authorization(&session.xuid)
                 .await
                 .map_err(HeartbeatError::Transport)?;
         }
@@ -152,11 +152,24 @@ async fn beat_once(
     Err(last.unwrap_or_else(|| HeartbeatError::Transport("heartbeat failed".into())))
 }
 
-async fn load_app_authorization() -> Result<String, String> {
-    tokio::task::spawn_blocking(super::app_token::read_xbox_app_authorization)
+async fn load_app_authorization(expected_xuid: &str) -> Result<String, String> {
+    let candidates = tokio::task::spawn_blocking(super::app_token::read_xbox_app_authorizations)
         .await
         .map_err(|err| format!("xbox app scan failed: {err}"))?
-        .map_err(|err| err.to_string())
+        .map_err(|err| err.to_string())?;
+    let expected_xuid = expected_xuid.trim();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(6))
+        .build()
+        .map_err(|err| err.to_string())?;
+    for token in candidates {
+        match crate::xbox::profile::xuid_for_authorization(&client, &token).await {
+            Ok(xuid) if expected_xuid.is_empty() || xuid == expected_xuid => return Ok(token),
+            Ok(_) => tracing::debug!("xbox app token belongs to another account"),
+            Err(err) => tracing::debug!(error = %err, "xbox app token was rejected"),
+        }
+    }
+    Err("The Xbox app authorization was rejected. Open and sign in to the Xbox app, then try again.".into())
 }
 
 pub(crate) fn heartbeat_body(session: &HeartbeatSession) -> serde_json::Value {

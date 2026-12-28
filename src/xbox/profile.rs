@@ -1,4 +1,4 @@
-﻿use crate::error::Error;
+use crate::error::Error;
 
 #[derive(Debug, Clone)]
 pub struct PersonResponse {
@@ -131,6 +131,37 @@ pub async fn fetch_me(authorization: &str) -> Result<PersonResponse, Error> {
         .text()
         .await?;
     person_from_settings(&body)
+}
+
+pub async fn xuid_for_authorization(
+    client: &reqwest::Client,
+    authorization: &str,
+) -> Result<String, Error> {
+    let authorization = authorization.trim();
+    if authorization.is_empty() {
+        return Err(Error::Xbox("authorization is empty".into()));
+    }
+    let response = client
+        .get("https://profile.xboxlive.com/users/me/profile/settings?settings=Gamertag,GameDisplayPicRaw,Gamerscore")
+        .header("Authorization", authorization)
+        .header("x-xbl-contract-version", "2")
+        .header("Accept", "application/json")
+        .header("Accept-Language", "en-US")
+        .send()
+        .await?;
+    let status = response.status();
+    let body = response.text().await?;
+    if !status.is_success() {
+        return Err(Error::Xbox(format!(
+            "profile validation returned {}",
+            status.as_u16()
+        )));
+    }
+    let person = person_from_settings(&body)?;
+    person
+        .xuid
+        .filter(|xuid| !xuid.trim().is_empty())
+        .ok_or_else(|| Error::Xbox("profile validation returned no xuid".into()))
 }
 
 fn person_from_settings(body: &str) -> Result<PersonResponse, Error> {
