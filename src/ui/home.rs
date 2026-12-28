@@ -37,8 +37,8 @@ impl UnlokdApp {
         }
     }
 
-    /// The start screen, shown instead of a page that needs an account.
-    pub(super) fn sign_in_view(&mut self, ui: &mut egui::Ui) {
+    /// Shown until Play is pressed, and instead of a page that needs an account.
+    pub(super) fn start_screen(&mut self, ui: &mut egui::Ui) {
         let screen = ui.available_rect_before_wrap();
         super::menu::version(ui, screen);
         ui.add_space((screen.height() * 0.5 - 200.0).max(12.0));
@@ -46,9 +46,15 @@ impl UnlokdApp {
         ui.vertical_centered(|ui| {
             super::backdrop::wordmark(ui, 660.0);
             ui.add_space(26.0);
-            let busy = if matches!(self.auth, AuthState::Authenticating) {
+            let restoring = self.restoring || self.profile_rx.is_some();
+            // Play works while the account still loads, which goes on behind it.
+            let playable = self.title_screen && self.config.title_screen;
+            let playable = playable && (self.signed_in() || restoring);
+            let busy = if playable {
+                None
+            } else if matches!(self.auth, AuthState::Authenticating) {
                 Some("Finish signing in in the other window.")
-            } else if self.restoring || self.profile_rx.is_some() {
+            } else if restoring {
                 Some("Signing you in…")
             } else {
                 None
@@ -63,8 +69,12 @@ impl UnlokdApp {
                 ui.label(egui::RichText::new(err).size(14.0).color(ERROR));
                 ui.add_space(12.0);
             }
-            // A token without a profile: the sign-in worked, loading the profile did not.
-            if self.token.is_some() {
+            if playable {
+                if start_item(ui, "Play", 32.0) || theme::pressed(ui, egui::Key::Enter) {
+                    self.title_screen = false;
+                }
+            } else if self.token.is_some() {
+                // The sign-in worked, loading the profile did not.
                 if start_item(ui, "Sign out", 28.0) {
                     self.logout();
                 }
@@ -79,6 +89,7 @@ impl UnlokdApp {
             }
         });
         if login {
+            self.title_screen = false;
             let ctx = ui.ctx().clone();
             self.start_login(ctx);
         }

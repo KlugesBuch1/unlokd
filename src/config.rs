@@ -8,6 +8,7 @@ use crate::error::Error;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
+    pub title_screen: bool,
     pub force_region: bool,
     pub spoof_open_achievements: bool,
     pub stop_on_spoof_fail: bool,
@@ -37,6 +38,7 @@ pub struct DelayBand {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
+            title_screen: true,
             force_region: true,
             spoof_open_achievements: false,
             stop_on_spoof_fail: false,

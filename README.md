@@ -74,6 +74,7 @@ Select a game under *All games* to see its type. Event-based games are mapped by
 
 | Setting | What it does |
 | :-- | :-- |
+| **Title screen** | Starts unlokd with the title screen instead of your games. |
 | **Anonymous mode** | Hides your gamertag, gamerpic and XUID in the app. |
 | **Force region** | Asks Xbox for everything in English (US). When off, uses your Windows language. |
 | **Show "Unlock all"** | Adds a button that unlocks everything left in a game. |

@@ -45,9 +45,13 @@ impl UnlokdApp {
             self.page = Page::ALL[(index + 1) % count];
         } else if theme::pressed(ui, Key::Q) {
             self.page = Page::ALL[(index + count - 1) % count];
-        } else if theme::pressed(ui, Key::Escape) {
-            self.page = Page::Games;
+        } else {
+            if theme::pressed(ui, Key::Escape) {
+                self.page = Page::Games;
+            }
+            return;
         }
+        self.title_screen = false;
     }
 
     fn tab(&mut self, ui: &mut egui::Ui, page: Page) {
@@ -95,6 +99,7 @@ impl UnlokdApp {
             .clicked()
         {
             self.page = page;
+            self.title_screen = false;
         }
     }
 
@@ -126,6 +131,7 @@ impl UnlokdApp {
             .clicked()
         {
             self.page = Page::Account;
+            self.title_screen = false;
         }
     }
 

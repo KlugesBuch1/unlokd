@@ -16,6 +16,12 @@ impl UnlokdApp {
                 group(ui, "General", |ui| {
                     changed |= setting_row(
                         ui,
+                        "Title screen",
+                        "Starts unlokd with the title screen instead of your games.",
+                        &mut config.title_screen,
+                    );
+                    changed |= setting_row(
+                        ui,
                         "Anonymous mode",
                         "Hides your gamertag, gamerpic and XUID in the app.",
                         &mut config.anonymous_mode,

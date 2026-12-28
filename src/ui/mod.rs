@@ -51,6 +51,8 @@ pub struct UnlokdApp {
     runtime: tokio::runtime::Handle,
     page: Page,
     config: AppConfig,
+    /// Nobody pressed Play yet.
+    title_screen: bool,
     auth: AuthState,
     token: Option<MicrosoftOAuthResponse>,
     save_error: Option<String>,
@@ -108,6 +110,7 @@ impl UnlokdApp {
             xbox: None,
             restore_rx: None,
             restore_task: None,
+            title_screen: true,
             restoring: false,
             interactive_pending: false,
             games_search: String::new(),
@@ -389,6 +392,16 @@ impl UnlokdApp {
         }
     }
 
+    fn signed_in(&self) -> bool {
+        matches!(self.auth, AuthState::Authenticated { .. })
+    }
+
+    /// The start screen covers every page but the settings.
+    fn on_start_screen(&self) -> bool {
+        let waiting = self.title_screen && self.config.title_screen;
+        self.page != Page::Settings && (waiting || !self.signed_in())
+    }
+
     fn content(&mut self, ui: &mut egui::Ui) {
         if self.page != Page::Achievements {
             self.stop_unlock_all();
@@ -398,10 +411,12 @@ impl UnlokdApp {
             ui.add_space(12.0);
         }
 
-        let signed_in = matches!(self.auth, AuthState::Authenticated { .. });
+        if self.on_start_screen() {
+            self.start_screen(ui);
+            return;
+        }
         match self.page {
             Page::Settings => self.settings_form(ui),
-            _ if !signed_in => self.sign_in_view(ui),
             Page::Games => self.games_page(ui),
             Page::Achievements => self.achievements_page(ui),
             Page::AutoUnlock => self.auto_unlock_page(ui),
@@ -456,8 +471,7 @@ impl eframe::App for UnlokdApp {
             let ctx = ui.ctx().clone();
             self.start_login(ctx);
         }
-        let signed_in = matches!(self.auth, AuthState::Authenticated { .. });
-        let start = !signed_in && self.page != Page::Settings;
+        let start = self.on_start_screen();
         backdrop::move_light(ui.ctx());
         backdrop::paint(ui, ui.ctx().content_rect(), start);
         titlebar::title_bar(ui);
