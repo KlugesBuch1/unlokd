@@ -1,45 +1,27 @@
-<p align="center">
-  <img src="docs/assets/logo.png" alt="unlokd logo: a crab whose shell is an open padlock" width="140">
-</p>
+<h1><img src="art/logo.svg" alt="unlokd" width="400"></h1>
 
-<h1 align="center">unlokd</h1>
+An achievement unlocker for Xbox and PC games, written in Rust.
 
-<p align="center">
-  Achievement unlocker for Xbox and PC games.<br>
-  Free, open source, and written in Rust.
-</p>
+- Unlocks achievements one at a time, or everything left in a game.
+- Auto Unlock works through a game over time, in the order and with the pauses of a gamertag you pick.
+- Edits stats, and adds played time.
+- Finds any Xbox One, Xbox Series or PC game by name or Title ID.
+- Saves the gamerpic of any gamertag.
 
-<p align="center">
-  <a href="https://github.com/KlugesBuch1/unlokd/releases">Download</a>
-  &nbsp;·&nbsp;
-  <a href="#build-from-source">Build</a>
-  &nbsp;·&nbsp;
-  <a href="#faq">FAQ</a>
-  &nbsp;·&nbsp;
-  <a href="CONTRIBUTING.md">Contributing</a>
-</p>
+![The Games page of unlokd, with made-up games](art/games.png)
 
-> [!WARNING]
-> Unlocking achievements outside normal play can break the Xbox terms of service and put your account at risk. Use it at your own risk.
+Unlocking achievements outside normal play can break the Xbox terms of service and put your account at risk.
 
-## What it does
-
-- **Unlock achievements** one at a time, or a whole game at once.
-- **Auto unlock** a game over time. unlokd follows the order and timing of a gamertag you pick, with delays and skips you control.
-- **Edit stats** for a title.
-- **Spoof played time** for a title.
-- **Search** any Xbox One, Xbox Series or PC game by name or Title ID.
-- **Save gamerpics** from any gamertag.
-
-## Get started
+## Use
 
 You need Windows. Spoofing and auto unlock also need the Xbox PC app, open and signed in.
 
 1. Download unlokd from [Releases](https://github.com/KlugesBuch1/unlokd/releases), or [build it](#build-from-source).
 2. Open it and sign in with your Microsoft account.
-3. Pick a game under **Games** and unlock from there.
+3. Pick a game under **Games**. **Your games** has the ones you played, **All games** searches the rest.
+4. Unlock from there, or choose **Open in Auto Unlock**.
 
-**Unlock All** is hidden until you turn it on in **Settings**.
+The **Unlock all** button is hidden until you turn it on in **Settings**.
 
 ## Which games work
 
@@ -54,11 +36,11 @@ Event-based games are mapped by hand, which is slow, so some are missing or only
 
 | Setting | What it does |
 | --- | --- |
-| Force region | Sends requests as `en-US`. When off, uses your Windows language. |
-| Spoof games while on achievements page | Shows you as playing the game you have open. |
-| Enable Unlock All | Adds a button that unlocks everything left in a game. |
-| Anonymous mode | Hides your gamertag, gamerpic and XUID on Home. |
-| Randomize delays | Varies auto unlock delays. Delays over 1 minute, 10 minutes or 1 hour are shifted by a random amount. Delays over 5 hours are replaced by a random time in your range. |
+| Anonymous mode | Hides your gamertag, gamerpic and XUID in the app. |
+| Force region | Asks Xbox for everything in English (US). When off, uses your Windows language. |
+| Show "Unlock all" | Adds a button that unlocks everything left in a game. |
+| Spoof the open game | Shows you as playing the game you have open under Achievements. |
+| Random delays | Moves the delays of Auto Unlock by a random amount. Delays over 5 hours are replaced by a random time in your range. |
 
 ## Your data
 
