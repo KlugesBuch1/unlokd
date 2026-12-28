@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="art/logo.svg" alt="unlokd" width="460">
+<img src="art/logo.jpg" alt="unlokd" width="880">
 
 **An achievement unlocker for Xbox and PC games.**<br>
 Free, open source and written in Rust.
 
-[![Windows](https://img.shields.io/badge/platform-Windows-5a6be0?style=flat-square&labelColor=141a3c)](#get-started)
-[![Rust](https://img.shields.io/badge/built%20with-Rust-5a6be0?style=flat-square&labelColor=141a3c)](https://www.rust-lang.org)
-[![MIT](https://img.shields.io/badge/license-MIT-f3c969?style=flat-square&labelColor=141a3c)](LICENSE)
+[![Windows](https://img.shields.io/badge/platform-Windows-9a1610?style=flat-square&labelColor=0f0d0d)](#get-started)
+[![Rust](https://img.shields.io/badge/built%20with-Rust-9a1610?style=flat-square&labelColor=0f0d0d)](https://www.rust-lang.org)
+[![MIT](https://img.shields.io/badge/license-MIT-9a1610?style=flat-square&labelColor=0f0d0d)](LICENSE)
 
 [**Download**](https://github.com/KlugesBuch1/unlokd/releases) &nbsp;·&nbsp; [Get started](#get-started) &nbsp;·&nbsp; [Supported games](#supported-games) &nbsp;·&nbsp; [FAQ](#faq) &nbsp;·&nbsp; [Build](#build-from-source)
 
@@ -134,4 +134,4 @@ The app is at `target\release\unlokd.exe`.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The typeface of the headings is [Bodoni Moda](assets/fonts/BodoniModa-LICENSE.txt), under the SIL Open Font License.
