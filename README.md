@@ -39,7 +39,7 @@ Free, open source and written in Rust.
 <br>
 <img src="art/auto-unlock.jpg" alt="Auto Unlock working through a game" width="880">
 <br>
-<sub>The games in the pictures are made up.</sub>
+<sub>The pictures show demo data. The game covers belong to their publishers.</sub>
 </div>
 
 ## Get started
