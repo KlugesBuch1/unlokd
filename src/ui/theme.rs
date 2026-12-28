@@ -335,13 +335,19 @@ fn install_fonts(ctx: &egui::Context) {
         }
     }
     // Behind the others, for titles with symbols or Japanese: "KINGDOM HEARTS Ⅲ".
-    for (name, file) in [("Symbols", "seguisym.ttf"), ("Japanese", "YuGothM.ttc")] {
+    // Yu Gothic sits too high next to Segoe UI, so it is moved down.
+    for (name, file, down) in [
+        ("Symbols", "seguisym.ttf", 0.0),
+        ("Japanese", "YuGothM.ttc", 0.38),
+    ] {
         let Ok(bytes) = std::fs::read(format!(r"C:\Windows\Fonts\{file}")) else {
             continue;
         };
-        fonts
-            .font_data
-            .insert(name.into(), egui::FontData::from_owned(bytes).into());
+        let font = egui::FontData::from_owned(bytes).tweak(egui::FontTweak {
+            y_offset_factor: down,
+            ..Default::default()
+        });
+        fonts.font_data.insert(name.into(), font.into());
         bold.push(name.into());
         fonts
             .families
