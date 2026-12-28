@@ -44,12 +44,8 @@ impl UnlokdApp {
         ui.add_space((screen.height() * 0.5 - 200.0).max(12.0));
         let mut login = false;
         ui.vertical_centered(|ui| {
-            ui.add(
-                egui::Image::new(egui::include_image!("../../art/wordmark.png"))
-                    .fit_to_exact_size(egui::vec2(640.0, 139.0))
-                    .alt_text("unlokd"),
-            );
-            ui.add_space(48.0);
+            super::backdrop::wordmark(ui, 660.0);
+            ui.add_space(26.0);
             let busy = if matches!(self.auth, AuthState::Authenticating) {
                 Some("Finish signing in in the other window.")
             } else if self.restoring || self.profile_rx.is_some() {

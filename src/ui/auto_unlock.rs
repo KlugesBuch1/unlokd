@@ -3,7 +3,7 @@ use eframe::egui::{self};
 use egui_lucide::Lucide;
 
 use super::UnlokdApp;
-use super::theme::{self, ACCENT, ERROR, MUTED, TEXT};
+use super::theme::{self, ERROR, LAMP, MUTED, TEXT};
 use crate::xbox::achievements::ProgressStatus;
 use crate::xbox::queue::{UnlockQueue, build_queue, load_queue, save_queue};
 use crate::xbox::titles::parse_title_id;
@@ -1247,9 +1247,9 @@ fn queue_row(
     let middle = rect.center().y;
     let stop = egui::pos2(rect.left() + 16.0, middle);
     let painter = ui.painter();
-    let walked = egui::Stroke::new(2.0, ACCENT);
+    let walked = egui::Stroke::new(2.0, TEXT);
     let ahead = egui::Stroke::new(1.0, MUTED);
-    // The way is red as far as it has been walked.
+    // The way is bright as far as it has been walked.
     if !step.first {
         let line = if step.done || step.next {
             walked
@@ -1276,7 +1276,7 @@ fn queue_row(
         let slab = inner.expand2(egui::vec2(12.0, -5.0));
         theme::slab(ui, slab.with_max_x(rect.right() - 8.0), 4.0);
         painter.circle(stop, 8.0, theme::RAISED, walked);
-        painter.circle_filled(stop, 4.0, ACCENT);
+        painter.circle_filled(stop, 4.5, LAMP);
     } else if step.done {
         for side in [-1.0, 1.0] {
             let arm = egui::vec2(5.0, 5.0 * side);

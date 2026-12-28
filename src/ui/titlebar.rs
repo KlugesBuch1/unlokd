@@ -8,7 +8,7 @@ use super::theme::{BORDER, CARD_RAISED, TEXT, TITLE_BAR_HEIGHT};
 
 const BUTTON_WIDTH: f32 = 46.0;
 const RESIZE_MARGIN: f32 = 5.0;
-const CLOSE_HOVER: Color32 = super::theme::SLAB;
+const CLOSE_HOVER: Color32 = Color32::from_rgb(0xB0, 0x2A, 0x20);
 
 pub(super) fn title_bar(ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();

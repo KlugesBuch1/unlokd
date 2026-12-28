@@ -372,21 +372,29 @@ fn title_card(ui: &mut egui::Ui, title: &Title, width: f32, chosen: bool) -> egu
         rect.min + egui::vec2(0.0, 6.0),
         egui::Vec2::splat(width - 6.0),
     );
+    let hot = response.hovered() || response.has_focus();
     if chosen {
         theme::slab(ui, cover.expand(3.0), 4.0);
-    } else if response.hovered() || response.has_focus() {
+    } else if hot {
         ui.painter()
             .rect_filled(cover.expand(3.0), egui::CornerRadius::ZERO, theme::TEXT);
     }
     theme::cover(ui, cover, title.cover_url());
+    if !chosen && !hot {
+        ui.painter().rect_filled(
+            cover,
+            egui::CornerRadius::ZERO,
+            egui::Color32::from_black_alpha(95),
+        );
+    }
 
     let progress = title
         .achievement
         .as_ref()
         .map_or(0.0, |progress| progress.progress_percentage);
-    let percent =
-        ui.painter()
-            .layout_no_wrap(format!("{progress:.0}%"), theme::bold(11.0), theme::ON_SLAB);
+    let percent = ui
+        .painter()
+        .layout_no_wrap(format!("{progress:.0}%"), theme::bold(11.0), TEXT);
     let tag = egui::Rect::from_min_max(
         cover.right_bottom() - percent.size() - egui::vec2(10.0, 4.0),
         cover.right_bottom(),
@@ -394,7 +402,7 @@ fn title_card(ui: &mut egui::Ui, title: &Title, width: f32, chosen: bool) -> egu
     ui.painter()
         .rect_filled(tag, egui::CornerRadius::ZERO, theme::SHADE);
     ui.painter()
-        .galley(tag.center() - percent.size() / 2.0, percent, theme::ON_SLAB);
+        .galley(tag.center() - percent.size() / 2.0, percent, TEXT);
 
     let color = if chosen { TEXT } else { MUTED };
     let font = if chosen {

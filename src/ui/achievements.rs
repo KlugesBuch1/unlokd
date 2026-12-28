@@ -1306,7 +1306,7 @@ fn achievement_panel(ui: &mut egui::Ui, achievement: &Achievement, state: Unlock
     );
     let panel =
         egui::Rect::from_min_size(rect.min + egui::vec2(0.0, 6.0), egui::vec2(PANEL_W, height));
-    theme::panel(ui, panel, 7.0);
+    theme::panel(ui, panel);
     let inner = panel.shrink(22.0);
     let bottom = inner.with_min_y(inner.bottom() - 36.0);
     let text = inner.with_max_y(bottom.top() - 10.0);

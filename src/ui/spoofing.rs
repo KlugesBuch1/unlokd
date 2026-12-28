@@ -636,6 +636,7 @@ fn now_playing(ui: &mut egui::Ui, spoof: &SpoofState) {
                     .size(14.0)
                     .color(MUTED),
             );
+            ui.add_space(6.0);
             theme::heading(ui, &spoof.active_name, 46.0);
             if let Some(title_id) = spoof.active_title {
                 ui.label(
@@ -672,6 +673,8 @@ fn now_playing(ui: &mut egui::Ui, spoof: &SpoofState) {
 /// A pulse running from left to right while Xbox is told about the game. Flat when it stopped answering.
 pub(super) fn heartbeat(ui: &egui::Ui, rect: egui::Rect, steady: bool, beats: usize) {
     const POINTS: usize = 240;
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(33));
     let head = (ui.input(|input| input.time) / (beats as f64 * 1.2)).fract() as f32;
     let at = |step: usize| {
         let along = step as f32 / POINTS as f32;
@@ -688,15 +691,16 @@ pub(super) fn heartbeat(ui: &egui::Ui, rect: egui::Rect, steady: bool, beats: us
     let now = (head * POINTS as f32) as usize;
     let gap = now + POINTS / 14;
     let width = if beats > 1 { 2.0 } else { 1.5 };
-    let shift = egui::vec2(width * 1.8, -width);
     let fresh: Vec<_> = (0..=now).map(at).collect();
     let old: Vec<_> = (gap.min(POINTS)..=POINTS).map(at).collect();
     let painter = ui.painter();
     painter.line(old, egui::Stroke::new(width, theme::BORDER));
-    let ghost = fresh.iter().map(|point| *point + shift).collect();
-    painter.line(ghost, egui::Stroke::new(width, theme::GHOST));
+    for (glow, strength) in [(5.0, 0.10), (3.0, 0.16)] {
+        let color = theme::TEXT.gamma_multiply(strength);
+        painter.line(fresh.clone(), egui::Stroke::new(width * glow, color));
+    }
     painter.line(fresh, egui::Stroke::new(width, theme::TEXT));
-    painter.circle_filled(at(now), width * 1.8, theme::ACCENT);
+    painter.circle_filled(at(now), width * 1.8, theme::LAMP);
 }
 
 /// How high the line is at a point of one beat, from -1 to 1.

@@ -70,14 +70,12 @@ impl UnlokdApp {
         });
         let hot = response.hovered() || response.has_focus();
         if selected || hot {
-            let ghost = if selected { 2.0 } else { 1.2 };
-            theme::ghost_text(
+            theme::glow_text(
                 ui,
                 rect.left_center(),
                 Align2::LEFT_CENTER,
                 page.title(),
                 font,
-                ghost,
             );
         } else {
             ui.painter().text(
@@ -207,13 +205,12 @@ pub(super) fn start_item(ui: &mut egui::Ui, label: &str, size: f32) -> bool {
         ui.allocate_exact_size(galley.size() + vec2(24.0, 8.0), egui::Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
     if response.hovered() || response.has_focus() {
-        theme::ghost_text(
+        theme::glow_text(
             ui,
             rect.center(),
             Align2::CENTER_CENTER,
             label,
             theme::title(size),
-            4.0,
         );
     } else {
         ui.painter().galley(

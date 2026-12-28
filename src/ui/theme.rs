@@ -1,28 +1,25 @@
 use eframe::egui::{self, Color32, CornerRadius, Stroke, Visuals};
 use egui_lucide::Lucide;
 
-pub const CANVAS: Color32 = Color32::from_rgb(0x0F, 0x0D, 0x0D);
-/// The lightest the mist behind a page gets.
-pub const MIST: Color32 = Color32::from_rgb(0x4A, 0x3F, 0x3D);
+pub const CANVAS: Color32 = Color32::from_rgb(0x06, 0x08, 0x08);
 /// Dialogs, menus and hints, which lie on top of a page.
-pub const RAISED: Color32 = Color32::from_rgb(0x1B, 0x17, 0x16);
-pub const CARD: Color32 = Color32::from_rgba_premultiplied(9, 8, 8, 90);
-pub const CARD_HOVER: Color32 = Color32::from_rgba_premultiplied(34, 29, 28, 60);
-pub const CARD_RAISED: Color32 = Color32::from_rgb(0x33, 0x2C, 0x2A);
-pub const BORDER: Color32 = Color32::from_rgba_premultiplied(66, 58, 55, 66);
-pub const TEXT: Color32 = Color32::from_rgb(0xEA, 0xE2, 0xD8);
-pub const MUTED: Color32 = Color32::from_rgb(0xB3, 0xA7, 0x9E);
-/// The red of the logo.
-pub const ACCENT: Color32 = Color32::from_rgb(0xD0, 0x2C, 0x20);
-pub const SLAB: Color32 = Color32::from_rgb(0x9A, 0x16, 0x10);
-pub const SHADE: Color32 = Color32::from_rgb(0x0A, 0x08, 0x08);
-/// The red copy that everything chosen leaves behind it, like the logo.
-pub const GHOST: Color32 = Color32::from_rgba_premultiplied(128, 20, 14, 190);
-const SLAB_GHOST: Color32 = Color32::from_rgba_premultiplied(74, 12, 9, 205);
-pub const ON_SLAB: Color32 = Color32::from_rgb(0xFB, 0xF3, 0xE9);
-pub const ON_SLAB_MUTED: Color32 = Color32::from_rgb(0xEB, 0xC4, 0xBA);
-pub const ERROR: Color32 = Color32::from_rgb(0xFF, 0x86, 0x76);
-pub const WARN: Color32 = Color32::from_rgb(0xE8, 0xB9, 0x60);
+pub const RAISED: Color32 = Color32::from_rgb(0x0E, 0x11, 0x11);
+pub const CARD: Color32 = Color32::from_rgba_premultiplied(5, 6, 6, 110);
+pub const CARD_HOVER: Color32 = Color32::from_rgba_premultiplied(24, 26, 25, 26);
+pub const CARD_RAISED: Color32 = Color32::from_rgb(0x23, 0x28, 0x27);
+pub const BORDER: Color32 = Color32::from_rgba_premultiplied(44, 48, 46, 48);
+pub const TEXT: Color32 = Color32::from_rgb(0xE9, 0xEC, 0xE9);
+pub const MUTED: Color32 = Color32::from_rgb(0x9B, 0xA3, 0x9F);
+/// The one lit window: only for what is happening right now.
+pub const LAMP: Color32 = Color32::from_rgb(0xFF, 0xB8, 0x66);
+/// What the flashlight falls on: chosen, or meant to be pressed.
+pub const SLAB: Color32 = Color32::from_rgb(0xF4, 0xF7, 0xF4);
+pub const SHADE: Color32 = Color32::from_rgb(0x05, 0x06, 0x06);
+const GLOW: Color32 = Color32::from_rgba_premultiplied(74, 80, 77, 80);
+pub const ON_SLAB: Color32 = Color32::from_rgb(0x0A, 0x0C, 0x0C);
+pub const ON_SLAB_MUTED: Color32 = Color32::from_rgb(0x50, 0x57, 0x54);
+pub const ERROR: Color32 = Color32::from_rgb(0xFF, 0x8A, 0x7A);
+pub const WARN: Color32 = Color32::from_rgb(0xE8, 0xC0, 0x78);
 pub(super) const SEARCH_HEIGHT: f32 = 34.0;
 pub(super) const SEARCH_OUTER_HEIGHT: f32 = SEARCH_HEIGHT;
 pub const TITLE_BAR_HEIGHT: f32 = 34.0;
@@ -90,7 +87,7 @@ fn input_field(
             .inner
         });
     let line = if field.inner.has_focus() {
-        Stroke::new(2.0, ACCENT)
+        Stroke::new(2.0, SLAB)
     } else {
         Stroke::new(1.0, TEXT)
     };
@@ -100,57 +97,65 @@ fn input_field(
     field.inner
 }
 
-/// A red slab with its ghost: whatever is chosen or meant to be pressed.
-pub(super) fn slab(ui: &egui::Ui, rect: egui::Rect, ghost: f32) {
-    offset_rect(ui, rect, ghost, SLAB, SLAB_GHOST);
+/// A white slab that shines `glow` points into the dark.
+pub(super) fn slab(ui: &egui::Ui, rect: egui::Rect, glow: f32) {
+    let light = egui::Shadow {
+        offset: [0, 0],
+        blur: (glow * 6.0) as u8,
+        spread: 0,
+        color: GLOW,
+    };
+    ui.painter().add(light.as_shape(rect, CornerRadius::ZERO));
+    ui.painter().rect_filled(rect, CornerRadius::ZERO, SLAB);
 }
 
-/// A dark slab to read on, with a red ghost.
-pub(super) fn panel(ui: &egui::Ui, rect: egui::Rect, ghost: f32) {
-    offset_rect(ui, rect, ghost, SHADE, SLAB);
-}
-
-fn offset_rect(ui: &egui::Ui, rect: egui::Rect, ghost: f32, fill: Color32, behind: Color32) {
-    let painter = ui.painter();
-    painter.rect_filled(
-        rect.translate(egui::vec2(ghost, -ghost * 0.6)),
+/// A dark slab to read on.
+pub(super) fn panel(ui: &egui::Ui, rect: egui::Rect) {
+    ui.painter().rect_filled(rect, CornerRadius::ZERO, SHADE);
+    ui.painter().rect_stroke(
+        rect,
         CornerRadius::ZERO,
-        behind,
+        Stroke::new(1.0, BORDER),
+        egui::StrokeKind::Inside,
     );
-    painter.rect_filled(rect, CornerRadius::ZERO, fill);
 }
 
-/// Text with the same ghost behind it.
-pub(super) fn ghost_text(
+/// Text that shines like the logo.
+pub(super) fn glow_text(
     ui: &egui::Ui,
     pos: egui::Pos2,
     anchor: egui::Align2,
     text: &str,
     font: egui::FontId,
-    ghost: f32,
 ) -> egui::Rect {
-    let painter = ui.painter();
-    painter.text(
-        pos + egui::vec2(ghost, -ghost * 0.5),
-        anchor,
-        text,
-        font.clone(),
-        GHOST,
-    );
-    painter.text(pos, anchor, text, font, TEXT)
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font.clone(), SLAB);
+    let rect = anchor.anchor_size(pos, galley.size());
+    glow_galley(ui, rect.min, galley, font.size);
+    rect
+}
+
+fn glow_galley(ui: &egui::Ui, pos: egui::Pos2, galley: std::sync::Arc<egui::Galley>, size: f32) {
+    let faint = GLOW.gamma_multiply(0.22);
+    for (reach, count) in [(size * 0.05, 6), (size * 0.12, 10)] {
+        for step in 0..count {
+            let angle = std::f32::consts::TAU * step as f32 / count as f32;
+            let shift = egui::Vec2::angled(angle) * reach;
+            ui.painter()
+                .galley_with_override_text_color(pos + shift, galley.clone(), faint);
+        }
+    }
+    ui.painter().galley(pos, galley, SLAB);
 }
 
 /// A heading that takes up one line and is cut when it is too long.
 pub(super) fn heading(ui: &mut egui::Ui, text: &str, size: f32) {
     let width = ui.available_width();
-    let galley = fit_line(ui, text, title(size), TEXT, width);
+    let galley = fit_line(ui, text, title(size), SLAB, width);
     let (rect, response) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
-    let ghost = fit_line(ui, text, title(size), GHOST, width);
-    let shift = size / 14.0;
-    ui.painter()
-        .galley(rect.min + egui::vec2(shift, -shift * 0.5), ghost, GHOST);
-    ui.painter().galley(rect.min, galley, TEXT);
+    glow_galley(ui, rect.min, galley, size);
 }
 
 /// True when the key was pressed while nothing is being typed or focused.
@@ -217,9 +222,8 @@ fn button(
     );
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
     let hot = enabled && (response.hovered() || response.has_focus());
-    let ghost = if hot { 5.0 } else { 3.0 };
     if enabled && primary {
-        slab(ui, rect, ghost);
+        slab(ui, rect, if hot { 5.0 } else { 2.0 });
     } else {
         if hot {
             ui.painter()
@@ -260,7 +264,7 @@ pub(super) fn segments<T: Copy + PartialEq>(
         ui.spacing_mut().item_spacing.x = 4.0;
         for (choice, label) in choices {
             let selected = value == choice;
-            let color = if selected { ON_SLAB } else { TEXT };
+            let color = if selected { SLAB } else { MUTED };
             let galley = ui
                 .painter()
                 .layout_no_wrap((*label).to_owned(), bold(13.0), color);
@@ -277,7 +281,9 @@ pub(super) fn segments<T: Copy + PartialEq>(
                 )
             });
             if selected {
-                slab(ui, rect, 3.0);
+                let line = rect.x_range().shrink(12.0);
+                ui.painter()
+                    .hline(line, rect.bottom() - 4.0, Stroke::new(2.0, SLAB));
             } else if response.hovered() || response.has_focus() {
                 ui.painter()
                     .rect_filled(rect, CornerRadius::ZERO, CARD_HOVER);
@@ -294,7 +300,7 @@ pub(super) fn segments<T: Copy + PartialEq>(
     });
 }
 
-/// "Off On", with the one that counts in black.
+/// "Off On", with the one that counts lit.
 pub(super) fn switch(ui: &mut egui::Ui, label: &str, value: &mut bool) -> bool {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(72.0, 22.0), egui::Sense::click());
     response.widget_info(|| {
@@ -310,15 +316,26 @@ pub(super) fn switch(ui: &mut egui::Ui, label: &str, value: &mut bool) -> bool {
     }
     let (off, on) = rect.split_left_right_at_fraction(0.5);
     for (half, text, chosen) in [(off, "Off", !*value), (on, "On", *value)] {
-        if chosen {
+        if chosen && *value {
             slab(ui, half, 2.0);
+        } else if chosen {
+            ui.painter().rect_stroke(
+                half,
+                CornerRadius::ZERO,
+                Stroke::new(1.0, MUTED),
+                egui::StrokeKind::Inside,
+            );
         }
         ui.painter().text(
             half.center(),
             egui::Align2::CENTER_CENTER,
             text,
             bold(12.0),
-            if chosen { ON_SLAB } else { MUTED },
+            match (chosen, *value) {
+                (true, true) => ON_SLAB,
+                (true, false) => TEXT,
+                _ => MUTED,
+            },
         );
     }
     response.on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -386,7 +403,7 @@ pub(super) fn progress_bar(ui: &egui::Ui, rect: egui::Rect, fraction: f32) {
     ui.painter().rect_filled(rect, CornerRadius::ZERO, BORDER);
     let mut fill = rect;
     fill.set_width(rect.width() * fraction.clamp(0.0, 1.0));
-    ui.painter().rect_filled(fill, CornerRadius::ZERO, ACCENT);
+    ui.painter().rect_filled(fill, CornerRadius::ZERO, SLAB);
 }
 
 /// A thin line between two rows.
@@ -460,11 +477,11 @@ fn install_fonts(ctx: &egui::Context) {
             .push(name.into());
     }
     fonts.font_data.insert(
-        "Bodoni".into(),
-        egui::FontData::from_static(include_bytes!("../../assets/fonts/BodoniModa.ttf")).into(),
+        "Elite".into(),
+        egui::FontData::from_static(include_bytes!("../../assets/fonts/SpecialElite.ttf")).into(),
     );
     let mut title = bold.clone();
-    title.insert(0, "Bodoni".into());
+    title.insert(0, "Elite".into());
     fonts
         .families
         .insert(egui::FontFamily::Name("Title".into()), title);
@@ -478,26 +495,23 @@ fn visuals() -> Visuals {
     let mut visuals = Visuals::dark();
     visuals.override_text_color = Some(TEXT);
     visuals.weak_text_color = Some(MUTED);
-    visuals.hyperlink_color = ACCENT;
+    visuals.hyperlink_color = TEXT;
     visuals.panel_fill = CANVAS;
     visuals.window_fill = RAISED;
     visuals.window_stroke = Stroke::new(1.0, BORDER);
     visuals.window_corner_radius = CornerRadius::ZERO;
     visuals.menu_corner_radius = CornerRadius::ZERO;
     visuals.window_shadow = egui::Shadow {
-        offset: [7, -5],
-        blur: 0,
-        spread: 0,
-        color: SLAB,
+        offset: [0, 0],
+        blur: 40,
+        spread: 8,
+        color: Color32::from_black_alpha(200),
     };
-    visuals.popup_shadow = egui::Shadow {
-        offset: [4, -3],
-        ..visuals.window_shadow
-    };
+    visuals.popup_shadow = visuals.window_shadow;
     visuals.extreme_bg_color = CARD_RAISED;
     visuals.text_edit_bg_color = Some(CARD);
     visuals.faint_bg_color = CARD_HOVER;
-    visuals.selection.bg_fill = GHOST.gamma_multiply(0.6);
+    visuals.selection.bg_fill = CARD_RAISED;
     visuals.selection.stroke = Stroke::new(1.0, TEXT);
 
     for widget in [
@@ -519,7 +533,7 @@ fn visuals() -> Visuals {
     visuals.widgets.inactive.weak_bg_fill = CARD;
     visuals.widgets.inactive.bg_fill = MUTED;
     visuals.widgets.hovered.bg_fill = TEXT;
-    visuals.widgets.active.bg_fill = ACCENT;
+    visuals.widgets.active.bg_fill = SLAB;
 
     visuals
 }

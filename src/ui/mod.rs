@@ -456,10 +456,12 @@ impl eframe::App for UnlokdApp {
             let ctx = ui.ctx().clone();
             self.start_login(ctx);
         }
-        backdrop::paint(ui, ui.ctx().content_rect());
-        titlebar::title_bar(ui);
         let signed_in = matches!(self.auth, AuthState::Authenticated { .. });
-        if signed_in || self.page == Page::Settings {
+        let start = !signed_in && self.page != Page::Settings;
+        backdrop::move_light(ui.ctx());
+        backdrop::paint(ui, ui.ctx().content_rect(), start);
+        titlebar::title_bar(ui);
+        if !start {
             self.header(ui);
             self.footer(ui);
         }
@@ -467,7 +469,7 @@ impl eframe::App for UnlokdApp {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(28, 18)))
             .show(ui, |ui| self.content(ui));
-        backdrop::scanlines(ui.ctx());
+        backdrop::grain(ui.ctx());
         event_drop_overlay(ui.ctx());
         titlebar::window_chrome(ui.ctx());
     }
