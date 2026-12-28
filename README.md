@@ -8,7 +8,7 @@ An achievement unlocker for Xbox and PC games, written in Rust.
 - Finds any Xbox One, Xbox Series or PC game by name or Title ID.
 - Saves the gamerpic of any gamertag.
 
-![The Games page of unlokd, with made-up games](art/games.png)
+![The achievements of Kingdom Hearts III in unlokd](art/achievements.jpg)
 
 Unlocking achievements outside normal play can break the Xbox terms of service and put your account at risk.
 
