@@ -330,11 +330,68 @@ fn strip_bom(bytes: &[u8]) -> &[u8] {
     bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes)
 }
 
+fn strip_bom_text(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
+fn strip_trailing_commas(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    let mut in_string = false;
+    let mut escaped = false;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if in_string {
+            out.push(byte);
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                in_string = false;
+            }
+            index += 1;
+            continue;
+        }
+        if byte == b'"' {
+            in_string = true;
+            out.push(byte);
+            index += 1;
+            continue;
+        }
+        if byte == b',' {
+            let mut next = index + 1;
+            while next < bytes.len() && matches!(bytes[next], b' ' | b'\t' | b'\r' | b'\n') {
+                next += 1;
+            }
+            if next < bytes.len() && matches!(bytes[next], b'}' | b']') {
+                index += 1;
+                continue;
+            }
+        }
+        out.push(byte);
+        index += 1;
+    }
+    String::from_utf8(out).expect("stripping ASCII commas keeps valid UTF-8")
+}
+
+fn parse_event_json(text: &str) -> Result<Value, serde_json::Error> {
+    let text = strip_bom_text(text);
+    let text = strip_trailing_commas(text);
+    serde_json::from_str(&text)
+}
+
 fn validate_template(bytes: &[u8]) -> Result<(), Error> {
     if bytes.is_empty() {
         return Err(Error::Xbox("event template is empty".into()));
     }
-    let value: Value = serde_json::from_slice(bytes)
+    let text = std::str::from_utf8(bytes)
+        .map_err(|err| Error::Xbox(format!("event template is not valid utf-8: {err}")))?;
+    if text.contains("REPLACE") {
+        return Ok(());
+    }
+    let value = parse_event_json(text)
         .map_err(|err| Error::Xbox(format!("event template is not valid json: {err}")))?;
     if !value.is_object() {
         return Err(Error::Xbox("event template must be a json object".into()));
@@ -436,7 +493,8 @@ fn title_entry(title_id: u64) -> Result<Option<String>, Error> {
     for name in [data_name(title_id), "Data.json".to_owned()] {
         match std::fs::read_to_string(dir.join(name)) {
             Ok(data) => {
-                if let Some(entry) = extract_title(&data, title_id) {
+                let data = strip_bom_text(&data);
+                if let Some(entry) = extract_title(data, title_id) {
                     return Ok(Some(entry.to_owned()));
                 }
             }
@@ -460,7 +518,7 @@ fn load_title_into(cache: &mut HashMap<u64, TitleRecord>, title_id: u64) -> Resu
     let Some(entry) = title_entry(title_id)? else {
         return Ok(false);
     };
-    let value: Value = serde_json::from_str(&entry)?;
+    let value: Value = parse_event_json(&entry)?;
     let obj = value
         .as_object()
         .ok_or_else(|| Error::Xbox("event title entry is not an object".into()))?;
@@ -488,7 +546,7 @@ fn load_title_into(cache: &mut HashMap<u64, TitleRecord>, title_id: u64) -> Resu
 fn read_template(dir: &Path, title_id: u64) -> Result<String, Error> {
     let path = dir.join(format!("{title_id}.json"));
     match std::fs::read_to_string(&path) {
-        Ok(text) => Ok(text),
+        Ok(text) => Ok(strip_bom_text(&text).to_owned()),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Err(Error::Xbox(format!(
             "event template {title_id}.json was not found"
         ))),
@@ -619,7 +677,7 @@ fn render_event(
     body = body.replace("REPLACESESSIONGUID", &session);
     body = body.replace("REPLACETIME", &format_utc(system_now()));
     body = body.replace("REPLACESEQ", &seq.to_string());
-    let value: Value = serde_json::from_str(&body).map_err(|err| {
+    let value: Value = parse_event_json(&body).map_err(|err| {
         Error::Xbox(format!(
             "event template is not valid json after replacement: {err}"
         ))
@@ -689,7 +747,7 @@ fn event_status(status: u16, body: &str) -> ProgressStatus {
             return ProgressStatus::Rejected(format!("events returned {status}: {snippet}"));
         }
     }
-    let Ok(value) = serde_json::from_str::<Value>(body) else {
+    let Ok(value) = parse_event_json(body) else {
         return ProgressStatus::Updated;
     };
     if value.get("acc").and_then(Value::as_u64) == Some(0) {
@@ -713,7 +771,7 @@ mod tests {
 
     use super::{
         Replacement, batches, civil_from_days, event_status, extract_title, format_utc,
-        render_event,
+        parse_event_json, render_event, strip_bom_text, strip_trailing_commas,
     };
     use crate::xbox::achievements::ProgressStatus;
     use serde_json::Value;
@@ -897,6 +955,63 @@ mod tests {
         let batches = batches(&body).unwrap();
         assert_eq!(batches.len(), 1);
         assert_eq!(batches[0][1].replacement, "3");
+    }
+
+    #[test]
+    fn bom_and_trailing_commas_are_tolerated() {
+        let text = "\u{feff}{\"a\":[1,2,],\"b\":{\"c\":\"x,}\",},\n}";
+        let value = parse_event_json(text).unwrap();
+        assert_eq!(value["a"][1], 2);
+        assert_eq!(value["b"]["c"], "x,}");
+        assert_eq!(strip_bom_text("\u{feff}abc"), "abc");
+        assert_eq!(
+            strip_trailing_commas(r#"{"a":[1,],"b":"x,}"}"#),
+            r#"{"a":[1],"b":"x,}"}"#
+        );
+        assert!(super::validate_template(br#"{"name":"Game",}"#).is_ok());
+        assert!(super::validate_template("\u{feff}{\"name\":\"Game\"}".as_bytes()).is_ok());
+    }
+
+    #[test]
+    fn multi_request_template_with_placeholders_and_trailing_comma_renders() {
+        let template =
+            "\u{feff}{\n  \"name\": \"Game.REPLACEEVENTNAME\",\n  \"data\": REPLACEDATA,\n}";
+        assert!(super::validate_template(template.as_bytes()).is_ok());
+        let body: Value = serde_json::json!({
+            "Request1": {
+                "EventReplacement": {
+                    "ReplacementType": "Replace",
+                    "Target": "REPLACEEVENTNAME",
+                    "Replacement": "First"
+                },
+                "DataReplacement": {
+                    "ReplacementType": "Replace",
+                    "Target": "REPLACEDATA",
+                    "Replacement": {"value": 1}
+                }
+            },
+            "Request2": {
+                "EventReplacement": {
+                    "ReplacementType": "Replace",
+                    "Target": "REPLACEEVENTNAME",
+                    "Replacement": "Second"
+                },
+                "DataReplacement": {
+                    "ReplacementType": "Replace",
+                    "Target": "REPLACEDATA",
+                    "Replacement": {"value": 2}
+                }
+            }
+        });
+        let batches = batches(&body).unwrap();
+        assert_eq!(batches.len(), 2);
+        let first: Value =
+            serde_json::from_str(&render_event(template, &batches[0], "9", 1).unwrap()).unwrap();
+        let second: Value =
+            serde_json::from_str(&render_event(template, &batches[1], "9", 2).unwrap()).unwrap();
+        assert_eq!(first["name"], "Game.First");
+        assert_eq!(second["name"], "Game.Second");
+        assert_eq!(second["data"]["value"], 2);
     }
 
     #[test]
