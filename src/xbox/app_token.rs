@@ -18,6 +18,7 @@ use crate::error::Error;
 const TOKEN_PREFIX: &[u8] = b"XBL3.0 x=";
 const READ_LIMIT: usize = 10_000;
 const CHUNK: usize = 1024 * 1024;
+const APP_PROCESS_NAMES: [&str; 3] = ["XboxPcApp.exe", "XboxPcAppCE.exe", "XboxPcAppFT.exe"];
 
 const APP_TOKEN_MISSING: &str = "Could not read the Xbox PC app authorization. Open and sign in to the Xbox app, then try again.";
 
@@ -105,13 +106,19 @@ fn xbox_app_pids() -> Result<Vec<u32>, Error> {
     let mut pids = Vec::new();
     let mut found = unsafe { Process32FirstW(snapshot.0, &mut entry) };
     while found.is_ok() {
-        if exe_name(&entry).eq_ignore_ascii_case("XboxPcApp.exe") {
+        if is_xbox_app_exe(&exe_name(&entry)) {
             pids.push(entry.th32ProcessID);
         }
         entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
         found = unsafe { Process32NextW(snapshot.0, &mut entry) };
     }
     Ok(pids)
+}
+
+fn is_xbox_app_exe(name: &str) -> bool {
+    APP_PROCESS_NAMES
+        .iter()
+        .any(|candidate| name.eq_ignore_ascii_case(candidate))
 }
 
 fn exe_name(entry: &PROCESSENTRY32W) -> String {
@@ -264,5 +271,20 @@ impl Drop for OwnedHandle {
                 let _ = CloseHandle(self.0);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_all_xbox_app_process_names() {
+        for name in ["XboxPcApp.exe", "XboxPcAppCE.exe", "XboxPcAppFT.exe"] {
+            assert!(is_xbox_app_exe(name));
+            assert!(is_xbox_app_exe(&name.to_ascii_uppercase()));
+        }
+        assert!(!is_xbox_app_exe("XboxPcAppHelper.exe"));
+        assert!(!is_xbox_app_exe("XboxPcApp"));
     }
 }
