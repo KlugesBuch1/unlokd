@@ -10,15 +10,12 @@ use crate::error::Error;
 use crate::xbox::achievements::ProgressStatus;
 
 const COLLECTOR_URL: &str = "https://v10.events.data.microsoft.com/OneCollector/1.0/";
-const EVENTS_LIST_URL: &str =
-    "https://api.github.com/repos/Achievement-Labs/achievement-labs/contents/Events?ref=main";
+const EVENTS_LIST_URL: &str = "https://api.github.com/repos/Achievement-Labs/achievement-labs/git/trees/main:Events?recursive=1";
+const EVENTS_FILE_URL: &str =
+    "https://raw.githubusercontent.com/Achievement-Labs/achievement-labs/main/Events/";
+const PARALLEL_DOWNLOADS: usize = 16;
 const USER_AGENT: &str = "unlokd";
 const MANIFEST_FILE: &str = ".manifest.json";
-
-struct Database {
-    dir: PathBuf,
-    data: String,
-}
 
 struct TitleRecord {
     fully_supported: bool,
@@ -36,20 +33,23 @@ struct Replacement {
     replacement: String,
 }
 
-static DATABASE: Mutex<Option<Arc<Database>>> = Mutex::new(None);
 static TITLES: Mutex<Option<HashMap<u64, TitleRecord>>> = Mutex::new(None);
 static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 #[derive(Deserialize)]
-struct RemoteEntry {
-    name: String,
-    sha: String,
-    #[serde(rename = "type")]
-    kind: String,
-    download_url: Option<String>,
+struct Listing {
+    tree: Vec<RemoteEntry>,
+    truncated: bool,
 }
 
-struct PendingFile {
+#[derive(Deserialize)]
+struct RemoteEntry {
+    path: String,
+    sha: String,
+}
+
+#[derive(Clone)]
+struct RemoteFile {
     name: String,
     sha: String,
     url: String,
@@ -63,68 +63,28 @@ pub(crate) async fn sync() -> Result<(), Error> {
         .build()?;
     let remote = fetch_listing(&client).await?;
     let mut manifest = load_manifest(&dir);
-    let mut remote_names = HashSet::new();
     let mut unchanged = 0usize;
     let mut pending = Vec::new();
-    for entry in remote {
-        if entry.kind != "file" {
-            continue;
-        }
-        let Some(url) = entry.download_url else {
-            continue;
-        };
-        if !safe_event_name(&entry.name) {
-            continue;
-        }
-        remote_names.insert(entry.name.clone());
-        let current = manifest.get(&entry.name).map(String::as_str);
-        if !needs_download(current, &entry.sha, dir.join(&entry.name).is_file()) {
-            manifest.insert(entry.name, entry.sha);
+    for file in &remote {
+        let current = manifest.get(&file.name).map(String::as_str);
+        if needs_download(current, &file.sha, dir.join(&file.name).is_file()) {
+            pending.push(file.clone());
+        } else {
             unchanged += 1;
-            continue;
         }
-        pending.push(PendingFile {
-            name: entry.name,
-            sha: entry.sha,
-            url,
-        });
     }
-    pending.sort_by_key(|file| file.name != "Data.json");
+    tracing::info!(pending = pending.len(), unchanged, "syncing event games");
 
-    let mut removed = 0usize;
-    manifest.retain(|name, _| {
-        if remote_names.contains(name) {
-            return true;
-        }
-        let path = dir.join(name);
-        if path.is_file() {
-            if std::fs::remove_file(&path).is_err() {
-                return true;
-            }
-            removed += 1;
-        }
-        false
-    });
-    save_manifest(&dir, &manifest)?;
-
-    tracing::info!(
-        pending = pending.len(),
-        unchanged,
-        removed,
-        "syncing event games"
-    );
-
-    let manifest = Arc::new(Mutex::new(manifest));
+    let slots = Arc::new(tokio::sync::Semaphore::new(PARALLEL_DOWNLOADS));
     let mut tasks = tokio::task::JoinSet::new();
     for file in pending {
         let client = client.clone();
-        let dir = dir.clone();
-        let manifest = Arc::clone(&manifest);
+        let dest = dir.join(&file.name);
+        let slots = Arc::clone(&slots);
         tasks.spawn(async move {
-            let dest = dir.join(&file.name);
+            let _slot = slots.acquire_owned().await;
             write_download(&client, &file.url, &dest).await?;
-            store_sha(&manifest, &dir, file.name, file.sha)?;
-            Ok::<(), Error>(())
+            Ok::<RemoteFile, Error>(file)
         });
     }
 
@@ -132,25 +92,32 @@ pub(crate) async fn sync() -> Result<(), Error> {
     let mut failed = 0usize;
     let mut first_error = None;
     while let Some(joined) = tasks.join_next().await {
-        match joined {
-            Ok(Ok(())) => updated += 1,
-            Ok(Err(err)) => {
-                if first_error.is_none() {
-                    first_error = Some(err.to_string());
+        let err = match joined {
+            Ok(Ok(file)) => {
+                manifest.insert(file.name, file.sha);
+                updated += 1;
+                // Now and then, so closing the app does not start the download over.
+                if updated.is_multiple_of(50) {
+                    save_manifest(&dir, &manifest)?;
                 }
-                failed += 1;
+                continue;
             }
-            Err(err) => {
-                if first_error.is_none() {
-                    first_error = Some(err.to_string());
-                }
-                failed += 1;
-            }
-        }
+            Ok(Err(err)) => err.to_string(),
+            Err(err) => err.to_string(),
+        };
+        first_error.get_or_insert(err);
+        failed += 1;
     }
+    save_manifest(&dir, &manifest)?;
+    // Old files stay until everything that replaces them is here.
+    let removed = if failed == 0 {
+        remove_stale(&dir, &mut manifest, &remote)?
+    } else {
+        0
+    };
 
     if updated > 0 || removed > 0 {
-        refresh_database()?;
+        *titles()? = None;
     }
     if let Some(err) = first_error {
         return Err(Error::Xbox(format!(
@@ -161,8 +128,32 @@ pub(crate) async fn sync() -> Result<(), Error> {
     Ok(())
 }
 
-async fn fetch_listing(client: &reqwest::Client) -> Result<Vec<RemoteEntry>, Error> {
-    let entries: Vec<RemoteEntry> = client
+fn remove_stale(
+    dir: &Path,
+    manifest: &mut HashMap<String, String>,
+    remote: &[RemoteFile],
+) -> Result<usize, Error> {
+    let names: HashSet<&str> = remote.iter().map(|file| file.name.as_str()).collect();
+    let mut removed = 0;
+    manifest.retain(|name, _| {
+        if names.contains(name.as_str()) || !safe_event_name(name) {
+            return names.contains(name.as_str());
+        }
+        let path = dir.join(name);
+        if path.is_file() {
+            if std::fs::remove_file(&path).is_err() {
+                return true;
+            }
+            removed += 1;
+        }
+        false
+    });
+    save_manifest(dir, manifest)?;
+    Ok(removed)
+}
+
+async fn fetch_listing(client: &reqwest::Client) -> Result<Vec<RemoteFile>, Error> {
+    let listing: Listing = client
         .get(EVENTS_LIST_URL)
         .header(reqwest::header::ACCEPT, "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28")
@@ -171,12 +162,49 @@ async fn fetch_listing(client: &reqwest::Client) -> Result<Vec<RemoteEntry>, Err
         .error_for_status()?
         .json()
         .await?;
-    if entries.len() >= 1000 {
-        return Err(Error::Xbox(
-            "event listing was truncated; refusing a partial update".into(),
-        ));
+    remote_files(listing)
+}
+
+/// The template and the data of every game that has both. `<id>/<id>.json` is
+/// kept as `<id>.json` and `<id>/Data.json` as `<id>.data.json`.
+fn remote_files(listing: Listing) -> Result<Vec<RemoteFile>, Error> {
+    let shas: HashMap<String, String> = listing
+        .tree
+        .into_iter()
+        .map(|entry| (entry.path, entry.sha))
+        .collect();
+    let mut files = Vec::new();
+    for (path, data_sha) in &shas {
+        let Some(id) = path.strip_suffix("/Data.json") else {
+            continue;
+        };
+        if id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_digit()) {
+            continue;
+        }
+        let template = format!("{id}/{id}.json");
+        let Some(template_sha) = shas.get(&template) else {
+            continue;
+        };
+        files.push(RemoteFile {
+            name: format!("{id}.json"),
+            sha: template_sha.clone(),
+            url: format!("{EVENTS_FILE_URL}{template}"),
+        });
+        files.push(RemoteFile {
+            name: data_name(id),
+            sha: data_sha.clone(),
+            url: format!("{EVENTS_FILE_URL}{path}"),
+        });
     }
-    Ok(entries)
+    // An empty list means the layout changed again. Acting on it would delete every game.
+    if listing.truncated || files.is_empty() {
+        return Err(Error::Xbox("the event list could not be read".into()));
+    }
+    Ok(files)
+}
+
+fn data_name(title_id: impl std::fmt::Display) -> String {
+    format!("{title_id}.data.json")
 }
 
 fn needs_download(saved_sha: Option<&str>, remote_sha: &str, present: bool) -> bool {
@@ -205,19 +233,6 @@ fn save_manifest(dir: &Path, files: &HashMap<String, String>) -> Result<(), Erro
     std::fs::write(&tmp, serde_json::to_vec(files)?)?;
     replace_file(&tmp, &path)?;
     Ok(())
-}
-
-fn store_sha(
-    manifest: &Mutex<HashMap<String, String>>,
-    dir: &Path,
-    name: String,
-    sha: String,
-) -> Result<(), Error> {
-    let mut guard = manifest
-        .lock()
-        .map_err(|_| Error::Xbox("event manifest lock was poisoned".into()))?;
-    guard.insert(name, sha);
-    save_manifest(dir, &guard)
 }
 
 async fn write_download(client: &reqwest::Client, url: &str, dest: &Path) -> Result<(), Error> {
@@ -328,11 +343,10 @@ fn validate_template(bytes: &[u8]) -> Result<(), Error> {
 }
 
 pub(crate) fn missing_event_support(title_id: u64) -> Result<Option<&'static str>, Error> {
-    let Some(database) = database()? else {
-        return Ok(support_gap(false, false));
-    };
-    let in_catalog = extract_title(&database.data, title_id).is_some();
-    let has_template = database.dir.join(format!("{title_id}.json")).is_file();
+    let in_catalog = title_has_events(title_id)?;
+    let has_template = crate::config::events_dir()?
+        .join(format!("{title_id}.json"))
+        .is_file();
     Ok(support_gap(has_template, in_catalog))
 }
 
@@ -362,10 +376,7 @@ pub(crate) fn partial_event_ids(title_id: u64) -> Result<Option<HashSet<String>>
 }
 
 pub(crate) fn title_has_events(title_id: u64) -> Result<bool, Error> {
-    let Some(database) = database()? else {
-        return Ok(false);
-    };
-    Ok(extract_title(&database.data, title_id).is_some())
+    Ok(title_entry(title_id)?.is_some())
 }
 
 pub(crate) fn event_plan(title_id: u64, achievement_id: &str) -> Result<Option<EventPlan>, Error> {
@@ -419,49 +430,21 @@ pub(crate) async fn send_event_plan(
     Ok(status)
 }
 
-fn database() -> Result<Option<Arc<Database>>, Error> {
-    let guard = database_lock()?;
-    if let Some(database) = guard.as_ref() {
-        return Ok(Some(Arc::clone(database)));
-    }
-    drop(guard);
+/// The entry of one game, from its own file or from the single file of older versions.
+fn title_entry(title_id: u64) -> Result<Option<String>, Error> {
     let dir = crate::config::events_dir()?;
-    let path = dir.join("Data.json");
-    if !path.is_file() {
-        return Ok(None);
+    for name in [data_name(title_id), "Data.json".to_owned()] {
+        match std::fs::read_to_string(dir.join(name)) {
+            Ok(data) => {
+                if let Some(entry) = extract_title(&data, title_id) {
+                    return Ok(Some(entry.to_owned()));
+                }
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => return Err(err.into()),
+        }
     }
-    let data = std::fs::read_to_string(path)?;
-    let database = Arc::new(Database { dir, data });
-    let mut guard = database_lock()?;
-    if let Some(existing) = guard.as_ref() {
-        return Ok(Some(Arc::clone(existing)));
-    }
-    *guard = Some(Arc::clone(&database));
-    Ok(Some(database))
-}
-
-fn refresh_database() -> Result<(), Error> {
-    let dir = crate::config::events_dir()?;
-    let path = dir.join("Data.json");
-    let loaded = if path.is_file() {
-        Some(Arc::new(Database {
-            dir,
-            data: std::fs::read_to_string(path)?,
-        }))
-    } else {
-        None
-    };
-    *database_lock()? = loaded;
-    if let Ok(mut guard) = titles() {
-        *guard = None;
-    }
-    Ok(())
-}
-
-fn database_lock() -> Result<std::sync::MutexGuard<'static, Option<Arc<Database>>>, Error> {
-    DATABASE
-        .lock()
-        .map_err(|_| Error::Xbox("event database lock was poisoned".into()))
+    Ok(None)
 }
 
 fn titles() -> Result<std::sync::MutexGuard<'static, Option<HashMap<u64, TitleRecord>>>, Error> {
@@ -474,13 +457,10 @@ fn load_title_into(cache: &mut HashMap<u64, TitleRecord>, title_id: u64) -> Resu
     if cache.contains_key(&title_id) {
         return Ok(true);
     }
-    let Some(database) = database()? else {
+    let Some(entry) = title_entry(title_id)? else {
         return Ok(false);
     };
-    let Some(slice) = extract_title(&database.data, title_id) else {
-        return Ok(false);
-    };
-    let value: Value = serde_json::from_str(slice)?;
+    let value: Value = serde_json::from_str(&entry)?;
     let obj = value
         .as_object()
         .ok_or_else(|| Error::Xbox("event title entry is not an object".into()))?;
@@ -493,7 +473,7 @@ fn load_title_into(cache: &mut HashMap<u64, TitleRecord>, title_id: u64) -> Resu
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
-    let template = read_template(&database.dir, title_id)?;
+    let template = read_template(&crate::config::events_dir()?, title_id)?;
     cache.insert(
         title_id,
         TitleRecord {
@@ -729,6 +709,8 @@ fn event_status(status: u16, body: &str) -> ProgressStatus {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use super::{
         Replacement, batches, civil_from_days, event_status, extract_title, format_utc,
         render_event,
@@ -766,6 +748,69 @@ mod tests {
         assert!(!super::safe_event_name("../config.json"));
         assert!(!super::safe_event_name("nested/file.json"));
         assert!(!super::safe_event_name(".Data.json.partial"));
+    }
+
+    fn listing(paths: &[&str]) -> super::Listing {
+        super::Listing {
+            truncated: false,
+            tree: paths
+                .iter()
+                .map(|path| super::RemoteEntry {
+                    path: (*path).to_owned(),
+                    sha: format!("sha of {path}"),
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn listing_keeps_games_with_template_and_data() {
+        let mut files = super::remote_files(listing(&[
+            "Stats.json",
+            "10",
+            "10/10.json",
+            "10/Data.json",
+            "10/Stats.json",
+            "11/11.json",
+            "12/Data.json",
+            "../x/Data.json",
+        ]))
+        .unwrap();
+        files.sort_by(|left, right| left.name.cmp(&right.name));
+        let names: Vec<_> = files.iter().map(|file| file.name.as_str()).collect();
+        assert_eq!(names, ["10.data.json", "10.json"]);
+        assert!(files[0].url.ends_with("/Events/10/Data.json"));
+        assert_eq!(files[1].sha, "sha of 10/10.json");
+    }
+
+    #[test]
+    fn unknown_or_cut_listings_are_refused() {
+        assert!(super::remote_files(listing(&["10.json", "Data.json"])).is_err());
+        let mut cut = listing(&["10/10.json", "10/Data.json"]);
+        cut.truncated = true;
+        assert!(super::remote_files(cut).is_err());
+    }
+
+    #[test]
+    fn stale_files_go_and_the_users_own_stay() {
+        let dir = std::env::temp_dir().join(format!("unlokd-events-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["10.json", "Data.json", "99.json"] {
+            std::fs::write(dir.join(name), "{}").unwrap();
+        }
+        let mut manifest = HashMap::from([
+            ("10.json".to_owned(), "a".to_owned()),
+            ("Data.json".to_owned(), "b".to_owned()),
+        ]);
+        let remote = super::remote_files(listing(&["10/10.json", "10/Data.json"])).unwrap();
+        assert_eq!(
+            super::remove_stale(&dir, &mut manifest, &remote).unwrap(),
+            1
+        );
+        assert!(dir.join("10.json").is_file());
+        assert!(dir.join("99.json").is_file());
+        assert!(!dir.join("Data.json").exists());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
