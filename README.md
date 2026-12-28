@@ -37,8 +37,7 @@ Free, open source and written in Rust.
 <br>
 <img src="art/games.jpg" alt="Your games as a grid of covers, with the chosen one shown large" width="880">
 <br>
-<img src="art/achievements.jpg" alt="The achievements of a game, with the chosen one shown large" width="49%">
-<img src="art/auto-unlock.jpg" alt="Auto Unlock working through a game" width="49%">
+<img src="art/auto-unlock.jpg" alt="Auto Unlock working through a game" width="880">
 <br>
 <sub>The games in the pictures are made up.</sub>
 </div>
