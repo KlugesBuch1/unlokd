@@ -72,6 +72,8 @@ Point the flashlight with your mouse, or leave the mouse alone:
 
 Select a game under *All games* to see its type. Event-based games are mapped by hand, so some are missing or only partly covered. unlokd gets the latest [event list](https://github.com/Achievement-Labs/achievement-labs) every time it starts. Most of the templates are the work of [ethanwp28](https://github.com/ethanwp28).
 
+Have a template of your own? Name it after the Title ID, such as `226038481.json`, and drop it onto the window. The game also has to be in the event list.
+
 ## Settings and data
 
 <details>
