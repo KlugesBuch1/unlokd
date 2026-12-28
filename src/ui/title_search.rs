@@ -4,13 +4,14 @@ use eframe::egui::{self};
 use egui_lucide::Lucide;
 
 use super::UnlokdApp;
+use super::games::{INSPECTOR_W, inspected_cover, title_name};
 use super::theme::{self, ERROR, MUTED, TEXT};
 use crate::xbox::achievements::{UnlockStyle, fetch_unlock_style};
 use crate::xbox::titles::{CatalogPage, Title, TitleLookup, parse_title_id, single_title_id};
 
 const GAP: f32 = 12.0;
 const BATCH: usize = 8;
-const DETAIL_W: f32 = 280.0;
+const DETAIL_GAP: f32 = 32.0;
 
 enum SearchOutcome {
     Exact(Result<TitleLookup, String>),
@@ -216,16 +217,25 @@ impl UnlokdApp {
             egui::vec2(ui.available_width(), height),
             egui::Layout::left_to_right(egui::Align::Min),
             |ui| {
-                let list_w = if show_detail {
-                    (ui.available_width()
-                        - DETAIL_W
-                        - GAP
-                        - 2.0 * ui.spacing().item_spacing.x
-                        - 2.0)
-                        .max(220.0)
-                } else {
-                    ui.available_width()
-                };
+                ui.spacing_mut().item_spacing.x = 0.0;
+                if show_detail
+                    && let Some(title) = results
+                        .iter()
+                        .find(|title| title.title_id.as_deref() == selected_id.as_deref())
+                {
+                    let kind = selected_id
+                        .as_ref()
+                        .and_then(|id| self.title_search.kinds.get(id));
+                    let loading = selected_id.as_ref().is_some_and(|id| {
+                        self.title_search.kind_for.as_deref() == Some(id)
+                            && self.title_search.kind_rx.is_some()
+                    });
+                    if detail_panel(ui, title, kind, loading, height, &mut copied) {
+                        open = Some(title.clone());
+                    }
+                    ui.add_space(DETAIL_GAP);
+                }
+                let list_w = ui.available_width();
                 ui.allocate_ui_with_layout(
                     egui::vec2(list_w, height),
                     egui::Layout::top_down(egui::Align::Min),
@@ -273,23 +283,6 @@ impl UnlokdApp {
                             });
                     },
                 );
-                if show_detail
-                    && let Some(title) = results
-                        .iter()
-                        .find(|title| title.title_id.as_deref() == selected_id.as_deref())
-                {
-                    ui.add_space(GAP);
-                    let kind = selected_id
-                        .as_ref()
-                        .and_then(|id| self.title_search.kinds.get(id));
-                    let loading = selected_id.as_ref().is_some_and(|id| {
-                        self.title_search.kind_for.as_deref() == Some(id)
-                            && self.title_search.kind_rx.is_some()
-                    });
-                    if detail_panel(ui, title, kind, loading, height, &mut copied) {
-                        open = Some(title.clone());
-                    }
-                }
             },
         );
         if copied != self.title_search.copied_id {
@@ -575,47 +568,44 @@ impl UnlokdApp {
 }
 
 fn result_row(ui: &mut egui::Ui, title: &Title, selected: bool) -> egui::Response {
-    let name = title
-        .name
-        .as_deref()
-        .filter(|name| !name.is_empty())
-        .unwrap_or("Unknown");
+    let name = title_name(title);
     let id = title.title_id.as_deref().unwrap_or("—");
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), 52.0), egui::Sense::click());
-    let fill = if selected {
-        theme::CARD_RAISED
-    } else if response.hovered() {
-        theme::CARD_HOVER
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, name)
+    });
+    // Room for the ghost on the right.
+    let rect = rect.with_max_x(rect.right() - 14.0);
+    let (color, detail) = if selected {
+        theme::slab(ui, rect.shrink2(egui::vec2(0.0, 3.0)), 4.0);
+        (theme::ON_SLAB, theme::ON_SLAB_MUTED)
     } else {
-        theme::CARD
+        if response.hovered() || response.has_focus() {
+            ui.painter()
+                .rect_filled(rect, egui::CornerRadius::ZERO, theme::CARD_HOVER);
+        }
+        theme::rule(ui, rect);
+        (TEXT, MUTED)
     };
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::same(theme::RADIUS), fill);
-    let cover = egui::Rect::from_min_size(rect.min + egui::vec2(8.0, 6.0), egui::vec2(40.0, 40.0));
-    theme::cover(ui, cover, title.cover_url(), egui::CornerRadius::same(5));
+    let cover = egui::Rect::from_min_size(rect.min + egui::vec2(6.0, 6.0), egui::vec2(40.0, 40.0));
+    theme::cover(ui, cover, title.cover_url());
     let left = cover.right() + 12.0;
     let right = rect.right() - 12.0;
     let id_galley =
         ui.painter()
-            .layout_no_wrap(id.to_owned(), egui::FontId::proportional(12.0), MUTED);
+            .layout_no_wrap(id.to_owned(), egui::FontId::proportional(12.5), detail);
     let id_x = right - id_galley.size().x;
-    let name = theme::fit_line(
-        ui,
-        name,
-        egui::FontId::proportional(14.0),
-        TEXT,
-        id_x - left - 16.0,
-    );
+    let name = theme::fit_line(ui, name, theme::title(17.0), color, id_x - left - 16.0);
     ui.painter().galley(
         egui::pos2(left, rect.center().y - name.size().y / 2.0),
         name,
-        TEXT,
+        color,
     );
     ui.painter().galley(
         egui::pos2(id_x, rect.center().y - id_galley.size().y / 2.0),
         id_galley,
-        MUTED,
+        detail,
     );
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -633,81 +623,68 @@ fn detail_panel(
 ) -> bool {
     let mut open = false;
     ui.allocate_ui_with_layout(
-        egui::vec2(DETAIL_W, height),
+        egui::vec2(INSPECTOR_W, height),
         egui::Layout::top_down(egui::Align::Min),
         |ui| {
-            theme::card_frame()
-                .inner_margin(egui::Margin::same(14))
-                .show(ui, |ui| {
-                    ui.set_width(DETAIL_W - 28.0);
-                    let (image, _) = ui.allocate_exact_size(
-                        egui::Vec2::splat(DETAIL_W - 28.0),
-                        egui::Sense::hover(),
-                    );
-                    theme::cover(ui, image, title.cover_url(), egui::CornerRadius::same(8));
-                    ui.add_space(12.0);
-                    let name = title
-                        .name
-                        .as_deref()
-                        .filter(|name| !name.is_empty())
-                        .unwrap_or("Unknown");
+            ui.set_width(INSPECTOR_W);
+            inspected_cover(ui, title.cover_url(), height - 200.0);
+            ui.label(
+                egui::RichText::new(title_name(title))
+                    .font(theme::title(25.0))
+                    .color(TEXT),
+            );
+            ui.add_space(8.0);
+            let id = title.title_id.as_deref().filter(|id| !id.is_empty());
+            ui.label(
+                egui::RichText::new(id.unwrap_or("—"))
+                    .size(13.0)
+                    .color(MUTED),
+            );
+            ui.add_space(10.0);
+            let copied_this = id.is_some_and(|value| copied.as_deref() == Some(value));
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                open = theme::primary_button(ui, "Open", id.is_some(), 34.0).clicked();
+                let label = if copied_this {
+                    "Copied"
+                } else {
+                    "Copy Title ID"
+                };
+                if theme::plain_button(ui, label, id.is_some(), 34.0).clicked()
+                    && let Some(id) = id
+                {
+                    ui.ctx().copy_text(id.to_owned());
+                    *copied = Some(id.to_owned());
+                }
+            });
+            ui.add_space(14.0);
+            ui.label(egui::RichText::new("Type").size(12.0).color(MUTED));
+            match kind {
+                Some(KindState::Ready(style)) => {
+                    ui.label(egui::RichText::new(style.label()).size(15.0).color(TEXT));
+                }
+                Some(KindState::Failed(message)) => {
+                    ui.label(egui::RichText::new(message).size(13.0).color(ERROR));
+                }
+                None if loading => {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(
+                            egui::RichText::new("Checking achievements…")
+                                .size(14.0)
+                                .color(MUTED),
+                        );
+                    });
+                    ui.ctx().request_repaint();
+                }
+                None => {
                     ui.label(
-                        egui::RichText::new(name)
-                            .font(theme::bold(16.0))
-                            .color(TEXT),
-                    );
-                    ui.add_space(8.0);
-                    let id = title.title_id.as_deref().filter(|id| !id.is_empty());
-                    ui.label(
-                        egui::RichText::new(id.unwrap_or("—"))
+                        egui::RichText::new("Sign in to check this title.")
                             .size(13.0)
                             .color(MUTED),
                     );
-                    ui.add_space(10.0);
-                    let copied_this = id.is_some_and(|value| copied.as_deref() == Some(value));
-                    ui.horizontal(|ui| {
-                        open = theme::primary_button(ui, "Open", id.is_some(), 34.0).clicked();
-                        let label = if copied_this {
-                            "Copied"
-                        } else {
-                            "Copy Title ID"
-                        };
-                        if theme::plain_button(ui, label, id.is_some(), 34.0).clicked()
-                            && let Some(id) = id
-                        {
-                            ui.ctx().copy_text(id.to_owned());
-                            *copied = Some(id.to_owned());
-                        }
-                    });
-                    ui.add_space(14.0);
-                    ui.label(egui::RichText::new("Type").size(12.0).color(MUTED));
-                    match kind {
-                        Some(KindState::Ready(style)) => {
-                            ui.label(egui::RichText::new(style.label()).size(15.0).color(TEXT));
-                        }
-                        Some(KindState::Failed(message)) => {
-                            ui.label(egui::RichText::new(message).size(13.0).color(ERROR));
-                        }
-                        None if loading => {
-                            ui.horizontal(|ui| {
-                                ui.spinner();
-                                ui.label(
-                                    egui::RichText::new("Checking achievements…")
-                                        .size(14.0)
-                                        .color(MUTED),
-                                );
-                            });
-                            ui.ctx().request_repaint();
-                        }
-                        None => {
-                            ui.label(
-                                egui::RichText::new("Sign in to check this title.")
-                                    .size(13.0)
-                                    .color(MUTED),
-                            );
-                        }
-                    }
-                });
+                }
+            }
         },
     );
     open

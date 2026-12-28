@@ -10,6 +10,7 @@ impl UnlokdApp {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.set_max_width(680.0);
+                ui.add_space(4.0);
                 let config = &mut self.config;
                 let mut changed = false;
                 group(ui, "General", |ui| {
@@ -19,7 +20,6 @@ impl UnlokdApp {
                         "Hides your gamertag, gamerpic and XUID in the app.",
                         &mut config.anonymous_mode,
                     );
-                    ui.separator();
                     changed |= setting_row(
                         ui,
                         "Force region",
@@ -34,7 +34,6 @@ impl UnlokdApp {
                         "Adds a button that unlocks everything left in a game at once.",
                         &mut config.enable_unlock_all,
                     );
-                    ui.separator();
                     changed |= setting_row(
                         ui,
                         "Spoof the open game",
@@ -77,24 +76,14 @@ impl UnlokdApp {
 }
 
 fn group(ui: &mut egui::Ui, title: &str, rows: impl FnOnce(&mut egui::Ui)) {
-    ui.label(
-        egui::RichText::new(title)
-            .font(theme::bold(13.0))
-            .color(MUTED),
-    );
-    ui.add_space(2.0);
-    theme::card_frame()
-        .inner_margin(egui::Margin::symmetric(16, 6))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 4.0;
-            rows(ui);
-        });
-    ui.add_space(14.0);
+    theme::heading(ui, title, 22.0);
+    ui.add_space(4.0);
+    rows(ui);
+    ui.add_space(22.0);
 }
 
 fn setting_row(ui: &mut egui::Ui, label: &str, about: &str, value: &mut bool) -> bool {
-    ui.horizontal(|ui| {
+    let row = ui.horizontal(|ui| {
         ui.set_min_height(48.0);
         ui.vertical(|ui| {
             ui.add_space(5.0);
@@ -106,8 +95,9 @@ fn setting_row(ui: &mut egui::Ui, label: &str, about: &str, value: &mut bool) ->
             theme::switch(ui, label, value)
         })
         .inner
-    })
-    .inner
+    });
+    theme::rule(ui, row.response.rect);
+    row.inner
 }
 
 fn band_row(ui: &mut egui::Ui, label: &str, unit: &str, band: &mut DelayBand) -> bool {

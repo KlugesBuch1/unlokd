@@ -1,11 +1,12 @@
 mod achievements;
 mod auto_unlock;
+mod backdrop;
 mod gamerpic;
 mod games;
 mod home;
+mod menu;
 mod page;
 mod settings;
-mod sidebar;
 mod spoofing;
 mod stats;
 mod theme;
@@ -66,6 +67,8 @@ pub struct UnlokdApp {
     games_search: String,
     search_all: bool,
     games_filter: GameFilter,
+    /// Title ID of the game shown large next to the others.
+    game: Option<String>,
     titles: Option<TitlesList>,
     titles_error: Option<String>,
     titles_rx: Option<tokio::sync::oneshot::Receiver<(u64, Result<TitlesList, String>)>>,
@@ -110,6 +113,7 @@ impl UnlokdApp {
             games_search: String::new(),
             search_all: false,
             games_filter: GameFilter::All,
+            game: None,
             titles: None,
             titles_error: None,
             titles_rx: None,
@@ -245,6 +249,7 @@ impl UnlokdApp {
         self.games_search.clear();
         self.search_all = false;
         self.games_filter = GameFilter::All;
+        self.game = None;
         self.title_search.clear();
         self.achievements_page.clear();
         self.stats_page.clear();
@@ -388,25 +393,6 @@ impl UnlokdApp {
         if self.page != Page::Achievements {
             self.stop_unlock_all();
         }
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(self.page.title())
-                    .font(theme::bold(24.0))
-                    .color(theme::TEXT),
-            );
-            if let Some(notice) = &self.events_sync {
-                ui.add_space(12.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(notice).size(12.5).color(theme::MUTED),
-                        )
-                        .truncate(),
-                    );
-                });
-            }
-        });
-        ui.add_space(14.0);
         if let Some(notice) = &self.event_notice {
             ui.label(egui::RichText::new(notice).size(14.0).color(theme::TEXT));
             ui.add_space(12.0);
@@ -470,27 +456,18 @@ impl eframe::App for UnlokdApp {
             let ctx = ui.ctx().clone();
             self.start_login(ctx);
         }
+        backdrop::paint(ui, ui.ctx().content_rect());
         titlebar::title_bar(ui);
-        egui::Panel::left("sidebar")
-            .resizable(false)
-            .show_separator_line(false)
-            .default_size(96.0)
-            .min_size(96.0)
-            .max_size(96.0)
-            .frame(
-                egui::Frame::new()
-                    .fill(theme::SIDEBAR)
-                    .inner_margin(egui::Margin::symmetric(8, 8)),
-            )
-            .show(ui, |ui| self.sidebar(ui));
+        let signed_in = matches!(self.auth, AuthState::Authenticated { .. });
+        if signed_in || self.page == Page::Settings {
+            self.header(ui);
+            self.footer(ui);
+        }
 
         egui::CentralPanel::default()
-            .frame(
-                egui::Frame::new()
-                    .fill(CANVAS)
-                    .inner_margin(egui::Margin::symmetric(28, 20)),
-            )
+            .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(28, 18)))
             .show(ui, |ui| self.content(ui));
+        backdrop::scanlines(ui.ctx());
         event_drop_overlay(ui.ctx());
         titlebar::window_chrome(ui.ctx());
     }
@@ -509,13 +486,13 @@ fn event_drop_overlay(ctx: &egui::Context) {
     painter.rect_filled(
         rect,
         egui::CornerRadius::ZERO,
-        egui::Color32::from_rgba_unmultiplied(15, 17, 25, 220),
+        theme::RAISED.gamma_multiply(0.9),
     );
     painter.text(
         rect.center(),
         egui::Align2::CENTER_CENTER,
         "Drop a titleid.json to add an event-based game",
-        egui::FontId::proportional(22.0),
+        theme::title(24.0),
         theme::TEXT,
     );
 }

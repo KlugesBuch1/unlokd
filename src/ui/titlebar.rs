@@ -4,11 +4,11 @@ use eframe::egui::{
 };
 use egui_lucide::Lucide;
 
-use super::theme::{BORDER, MUTED, SIDEBAR, TEXT, TITLE_BAR_HEIGHT};
+use super::theme::{BORDER, CARD_RAISED, TEXT, TITLE_BAR_HEIGHT};
 
 const BUTTON_WIDTH: f32 = 46.0;
 const RESIZE_MARGIN: f32 = 5.0;
-const CLOSE_HOVER: Color32 = Color32::from_rgb(0xE8, 0x11, 0x23);
+const CLOSE_HOVER: Color32 = super::theme::SLAB;
 
 pub(super) fn title_bar(ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
@@ -18,7 +18,7 @@ pub(super) fn title_bar(ui: &mut egui::Ui) {
         .exact_size(TITLE_BAR_HEIGHT)
         .resizable(false)
         .show_separator_line(false)
-        .frame(egui::Frame::new().fill(SIDEBAR))
+        .frame(egui::Frame::new())
         .show(ui, |ui| {
             let bar = ui.max_rect();
             let drag = ui.interact(bar, Id::new("title-bar-drag"), Sense::click_and_drag());
@@ -29,21 +29,13 @@ pub(super) fn title_bar(ui: &mut egui::Ui) {
                 ctx.send_viewport_cmd(ViewportCommand::StartDrag);
             }
 
-            ui.painter().text(
-                pos2(bar.left() + 16.0, bar.center().y),
-                egui::Align2::LEFT_CENTER,
-                "unlokd",
-                super::theme::bold(13.0),
-                MUTED,
-            );
-
             let slot = |index: f32| {
                 Rect::from_min_size(
                     pos2(bar.right() - BUTTON_WIDTH * (index + 1.0), bar.top()),
                     vec2(BUTTON_WIDTH, bar.height()),
                 )
             };
-            let hover = Color32::from_white_alpha(16);
+            let hover = CARD_RAISED;
 
             if window_button(ui, slot(0.0), "win-close", Lucide::X, CLOSE_HOVER).clicked() {
                 ctx.send_viewport_cmd(ViewportCommand::Close);

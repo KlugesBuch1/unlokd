@@ -24,11 +24,11 @@ struct SpoofArt {
 }
 
 pub(super) struct SpoofState {
-    title_id: String,
+    pub(super) title_id: String,
     pub(super) live: bool,
     pub(super) error: Option<String>,
     active_title: Option<u64>,
-    active_name: String,
+    pub(super) active_name: String,
     cover_url: Option<String>,
     pub(super) started_at: Option<Instant>,
     pub(super) code: Option<u16>,
@@ -119,8 +119,9 @@ impl UnlokdApp {
         });
 
         if self.spoof.live {
-            ui.add_space(18.0);
-            cover_card(ui, &self.spoof);
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, true])
+                .show(ui, |ui| now_playing(ui, &self.spoof));
         } else if self.spoof.error.is_none() {
             theme::empty(
                 ui,
@@ -612,51 +613,113 @@ fn art_from(title: &Title, title_id: u64) -> SpoofArt {
     }
 }
 
-fn cover_card(ui: &mut egui::Ui, spoof: &SpoofState) {
-    theme::card_frame().show(ui, |ui| {
-        ui.horizontal(|ui| {
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(168.0, 168.0), egui::Sense::hover());
-            theme::cover(
-                ui,
-                rect,
-                spoof.cover_url.clone(),
-                egui::CornerRadius::same(8),
+fn now_playing(ui: &mut egui::Ui, spoof: &SpoofState) {
+    let played = match &spoof.played {
+        PlayedSnapshot::Duration(played) => format_played(*played),
+        PlayedSnapshot::Unknown => "—".to_owned(),
+    };
+    let spoofed = spoof
+        .started_at
+        .map(|started| format_clock(started.elapsed()))
+        .unwrap_or_else(|| "00:00:00".to_owned());
+
+    ui.add_space((ui.clip_rect().height() * 0.5 - 200.0).max(8.0));
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(168.0, 168.0), egui::Sense::hover());
+        theme::slab(ui, rect, 6.0);
+        theme::cover(ui, rect.shrink(4.0), spoof.cover_url.clone());
+        ui.add_space(22.0);
+        ui.vertical(|ui| {
+            ui.add_space(34.0);
+            ui.label(
+                egui::RichText::new("Xbox sees you playing")
+                    .size(14.0)
+                    .color(MUTED),
             );
-            ui.add_space(8.0);
-            ui.vertical(|ui| {
-                ui.add_space(4.0);
+            theme::heading(ui, &spoof.active_name, 46.0);
+            if let Some(title_id) = spoof.active_title {
                 ui.label(
-                    egui::RichText::new(&spoof.active_name)
-                        .font(theme::bold(20.0))
+                    egui::RichText::new(format!("Title ID {title_id}"))
+                        .size(13.0)
+                        .color(MUTED),
+                );
+            }
+        });
+    });
+    ui.add_space(20.0);
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), 110.0),
+        egui::Sense::hover(),
+    );
+    let steady = spoof.code.is_none_or(|code| (200..300).contains(&code));
+    heartbeat(ui, rect, steady, 4);
+    ui.add_space(16.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 56.0;
+        for (label, value) in [("Spoofed", &spoofed), ("Time played", &played)] {
+            ui.vertical(|ui| {
+                ui.label(egui::RichText::new(label).size(13.0).color(MUTED));
+                ui.label(
+                    egui::RichText::new(value)
+                        .font(theme::title(28.0))
                         .color(TEXT),
                 );
-                if let Some(title_id) = spoof.active_title {
-                    ui.label(
-                        egui::RichText::new(title_id.to_string())
-                            .size(13.0)
-                            .color(MUTED),
-                    );
-                }
-                ui.add_space(14.0);
-                let spoofed = spoof
-                    .started_at
-                    .map(|started| format_clock(started.elapsed()))
-                    .unwrap_or_else(|| "00:00:00".to_owned());
-                fact(ui, "Spoofed", &spoofed);
-                ui.add_space(8.0);
-                let played = match &spoof.played {
-                    PlayedSnapshot::Duration(played) => format_played(*played),
-                    PlayedSnapshot::Unknown => "—".to_owned(),
-                };
-                fact(ui, "Time Played", &played);
             });
-        });
+        }
     });
 }
 
-fn fact(ui: &mut egui::Ui, label: &str, value: &str) {
-    ui.label(egui::RichText::new(label).size(12.0).color(MUTED));
-    ui.label(egui::RichText::new(value).size(18.0).color(TEXT));
+/// A pulse running from left to right while Xbox is told about the game. Flat when it stopped answering.
+pub(super) fn heartbeat(ui: &egui::Ui, rect: egui::Rect, steady: bool, beats: usize) {
+    const POINTS: usize = 240;
+    let head = (ui.input(|input| input.time) / (beats as f64 * 1.2)).fract() as f32;
+    let at = |step: usize| {
+        let along = step as f32 / POINTS as f32;
+        let height = if steady {
+            pulse((along * beats as f32).fract())
+        } else {
+            0.0
+        };
+        egui::pos2(
+            egui::lerp(rect.x_range(), along),
+            rect.center().y - height * rect.height() / 2.0,
+        )
+    };
+    let now = (head * POINTS as f32) as usize;
+    let gap = now + POINTS / 14;
+    let width = if beats > 1 { 2.0 } else { 1.5 };
+    let shift = egui::vec2(width * 1.8, -width);
+    let fresh: Vec<_> = (0..=now).map(at).collect();
+    let old: Vec<_> = (gap.min(POINTS)..=POINTS).map(at).collect();
+    let painter = ui.painter();
+    painter.line(old, egui::Stroke::new(width, theme::BORDER));
+    let ghost = fresh.iter().map(|point| *point + shift).collect();
+    painter.line(ghost, egui::Stroke::new(width, theme::GHOST));
+    painter.line(fresh, egui::Stroke::new(width, theme::TEXT));
+    painter.circle_filled(at(now), width * 1.8, theme::ACCENT);
+}
+
+/// How high the line is at a point of one beat, from -1 to 1.
+fn pulse(along: f32) -> f32 {
+    const SHAPE: [(f32, f32); 11] = [
+        (0.0, 0.0),
+        (0.30, 0.0),
+        (0.35, 0.14),
+        (0.40, 0.0),
+        (0.44, -0.16),
+        (0.49, 1.0),
+        (0.54, -0.72),
+        (0.58, 0.0),
+        (0.66, 0.0),
+        (0.72, 0.22),
+        (0.79, 0.0),
+    ];
+    let next = SHAPE.iter().position(|(at, _)| *at > along);
+    let Some(next) = next else {
+        return 0.0;
+    };
+    let ((from, low), (to, high)) = (SHAPE[next - 1], SHAPE[next]);
+    egui::lerp(low..=high, (along - from) / (to - from))
 }
 
 fn format_clock(elapsed: Duration) -> String {
@@ -675,5 +738,17 @@ fn format_played(played: Duration) -> String {
         format!("{hours}h {remainder}m")
     } else {
         format!("{remainder}m")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pulse;
+
+    #[test]
+    fn a_beat_starts_and_ends_flat() {
+        assert_eq!(pulse(0.0), 0.0);
+        assert_eq!(pulse(0.999), 0.0);
+        assert_eq!(pulse(0.49), 1.0);
     }
 }

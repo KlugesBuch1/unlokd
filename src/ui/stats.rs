@@ -465,62 +465,35 @@ fn stats_failure(message: &str) -> String {
 }
 
 fn stat_row(ui: &mut egui::Ui, stat: &UserStat, draft: &mut String, busy: bool) -> bool {
-    let width = ui.available_width();
     let mut submit = false;
-    theme::card_frame()
-        .inner_margin(egui::Margin::symmetric(16, 12))
-        .show(ui, |ui| {
-            ui.set_width((width - 34.0).max(0.0));
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_width((ui.available_width() - 300.0).max(120.0));
-                    ui.spacing_mut().item_spacing.y = 3.0;
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(&stat.label)
-                                .font(theme::bold(14.5))
-                                .color(TEXT),
-                        )
-                        .truncate(),
-                    );
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(format!(
-                                "Now {}  ·  {}  ·  {}",
-                                stat.value,
-                                stat.name,
-                                stat.stat_type.label()
-                            ))
-                            .size(12.5)
-                            .color(MUTED),
-                        )
-                        .truncate(),
-                    );
-                });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if busy {
-                        ui.label(egui::RichText::new("Saving…").size(13.0).color(MUTED));
-                        ui.spinner();
-                        return;
-                    }
-                    let update =
-                        theme::plain_button(ui, "Update", true, theme::SEARCH_OUTER_HEIGHT)
-                            .clicked();
-                    ui.scope(|ui| {
-                        ui.visuals_mut().text_edit_bg_color = Some(theme::CANVAS);
-                        let field = ui.add(
-                            egui::TextEdit::singleline(draft)
-                                .hint_text("New value")
-                                .desired_width(150.0)
-                                .margin(egui::Margin::symmetric(10, 9))
-                                .font(egui::FontId::proportional(14.0)),
-                        );
-                        submit = update
-                            || (field.lost_focus()
-                                && ui.input(|input| input.key_pressed(egui::Key::Enter)));
-                    });
-                });
-            });
+    let row = ui.horizontal(|ui| {
+        ui.set_min_height(60.0);
+        ui.vertical(|ui| {
+            ui.set_width((ui.available_width() - 390.0).max(120.0));
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.add_space(8.0);
+            let label = egui::RichText::new(&stat.label).font(theme::title(18.0));
+            ui.add(egui::Label::new(label.color(TEXT)).truncate());
+            let about = format!("{}  ·  {}", stat.name, stat.stat_type.label());
+            ui.add(egui::Label::new(egui::RichText::new(about).size(12.5).color(MUTED)).truncate());
         });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add_space(8.0);
+            if busy {
+                ui.label(egui::RichText::new("Saving…").size(13.0).color(MUTED));
+                ui.spinner();
+                return;
+            }
+            let height = theme::SEARCH_OUTER_HEIGHT;
+            let update = theme::plain_button(ui, "Update", true, height).clicked();
+            let field = theme::text_field(ui, draft, "New value", 140.0);
+            submit = update
+                || (field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)));
+            ui.add_space(12.0);
+            let value = egui::RichText::new(&stat.value).font(theme::title(24.0));
+            ui.add(egui::Label::new(value.color(TEXT)).truncate());
+        });
+    });
+    theme::rule(ui, row.response.rect);
     submit
 }

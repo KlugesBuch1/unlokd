@@ -1,5 +1,3 @@
-use egui_lucide::Lucide;
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Page {
     Games,
@@ -22,6 +20,17 @@ impl Page {
         Self::Gamerpic,
     ];
 
+    pub(super) const ALL: [Self; 8] = [
+        Self::Games,
+        Self::Achievements,
+        Self::AutoUnlock,
+        Self::Spoofing,
+        Self::Stats,
+        Self::Gamerpic,
+        Self::Settings,
+        Self::Account,
+    ];
+
     pub(super) fn title(self) -> &'static str {
         match self {
             Self::Games => "Games",
@@ -35,16 +44,12 @@ impl Page {
         }
     }
 
-    pub(super) fn icon(self) -> Lucide {
+    /// The keys that work on this page and what they do.
+    pub(super) fn keys(self) -> &'static [(&'static str, &'static str)] {
         match self {
-            Self::Games => Lucide::Gamepad2,
-            Self::Achievements => Lucide::Trophy,
-            Self::AutoUnlock => Lucide::LockOpen,
-            Self::Spoofing => Lucide::ClockPlus,
-            Self::Stats => Lucide::PencilLine,
-            Self::Gamerpic => Lucide::ImageDown,
-            Self::Settings => Lucide::Settings,
-            Self::Account => Lucide::CircleUser,
+            Self::Games => &[("Arrows", "Choose"), ("Enter", "Open")],
+            Self::Achievements => &[("Up / Down", "Choose"), ("Esc", "Back")],
+            _ => &[("Esc", "Back")],
         }
     }
 }

@@ -6,7 +6,7 @@ use eframe::egui::{self};
 use egui_lucide::Lucide;
 
 use super::UnlokdApp;
-use super::theme::{self, ERROR, MUTED, TEXT};
+use super::theme::{self, ERROR, MUTED};
 
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 
@@ -122,20 +122,19 @@ impl UnlokdApp {
             return;
         };
 
-        ui.add(
-            egui::Image::from_bytes(
-                format!("bytes://gamerpic/{}", found.id),
-                found.bytes.clone(),
-            )
-            .fit_to_exact_size(egui::vec2(220.0, 220.0))
-            .corner_radius(16),
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(248.0, 254.0), egui::Sense::hover());
+        let photo = egui::Rect::from_min_size(
+            rect.left_top() + egui::vec2(0.0, 6.0),
+            egui::vec2(248.0, 248.0),
         );
-        ui.add_space(12.0);
-        ui.label(
-            egui::RichText::new(&found.gamertag)
-                .font(theme::bold(20.0))
-                .color(TEXT),
-        );
+        theme::slab(ui, photo, 7.0);
+        egui::Image::from_bytes(
+            format!("bytes://gamerpic/{}", found.id),
+            found.bytes.clone(),
+        )
+        .paint_at(ui, photo.shrink(6.0));
+        ui.add_space(14.0);
+        theme::heading(ui, &found.gamertag, 28.0);
         ui.add_space(12.0);
 
         let mut download = false;

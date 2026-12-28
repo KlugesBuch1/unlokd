@@ -1,26 +1,32 @@
 use eframe::egui::{self, Color32, CornerRadius, Stroke, Visuals};
 use egui_lucide::Lucide;
 
-pub const CANVAS: Color32 = Color32::from_rgb(0x0F, 0x11, 0x19);
-pub const SIDEBAR: Color32 = Color32::from_rgb(0x0A, 0x0C, 0x13);
-pub const CARD: Color32 = Color32::from_rgb(0x18, 0x1B, 0x27);
-pub const CARD_HOVER: Color32 = Color32::from_rgb(0x21, 0x25, 0x36);
-pub const CARD_RAISED: Color32 = Color32::from_rgb(0x2B, 0x30, 0x46);
-pub const BORDER: Color32 = Color32::from_rgba_premultiplied(22, 22, 22, 22);
-pub const CARD_BORDER: Color32 = Color32::from_rgba_premultiplied(15, 15, 15, 15);
-pub const TEXT: Color32 = Color32::from_rgb(0xF1, 0xF3, 0xFA);
-pub const MUTED: Color32 = Color32::from_rgb(0x98, 0x9E, 0xB5);
-pub const ACCENT: Color32 = Color32::from_rgb(0x8D, 0xA6, 0xF8);
-pub const ACCENT_HOVER: Color32 = Color32::from_rgb(0xA9, 0xBC, 0xFF);
-pub const ON_ACCENT: Color32 = Color32::from_rgb(0x0C, 0x11, 0x30);
-pub const GOLD: Color32 = Color32::from_rgb(0xF3, 0xC9, 0x69);
-pub const ERROR: Color32 = Color32::from_rgb(232, 120, 128);
-pub const WARN: Color32 = Color32::from_rgb(232, 186, 96);
-pub const RADIUS: u8 = 8;
-pub(super) const SEARCH_HEIGHT: f32 = 36.0;
-pub(super) const SEARCH_OUTER_HEIGHT: f32 = SEARCH_HEIGHT + 2.0;
-pub const CARD_RADIUS: u8 = 12;
-pub const TITLE_BAR_HEIGHT: f32 = 38.0;
+pub const CANVAS: Color32 = Color32::from_rgb(0x0F, 0x0D, 0x0D);
+/// The lightest the mist behind a page gets.
+pub const MIST: Color32 = Color32::from_rgb(0x4A, 0x3F, 0x3D);
+/// Dialogs, menus and hints, which lie on top of a page.
+pub const RAISED: Color32 = Color32::from_rgb(0x1B, 0x17, 0x16);
+pub const CARD: Color32 = Color32::from_rgba_premultiplied(9, 8, 8, 90);
+pub const CARD_HOVER: Color32 = Color32::from_rgba_premultiplied(34, 29, 28, 60);
+pub const CARD_RAISED: Color32 = Color32::from_rgb(0x33, 0x2C, 0x2A);
+pub const BORDER: Color32 = Color32::from_rgba_premultiplied(66, 58, 55, 66);
+pub const TEXT: Color32 = Color32::from_rgb(0xEA, 0xE2, 0xD8);
+pub const MUTED: Color32 = Color32::from_rgb(0xB3, 0xA7, 0x9E);
+/// The red of the logo.
+pub const ACCENT: Color32 = Color32::from_rgb(0xD0, 0x2C, 0x20);
+pub const SLAB: Color32 = Color32::from_rgb(0x9A, 0x16, 0x10);
+pub const SHADE: Color32 = Color32::from_rgb(0x0A, 0x08, 0x08);
+/// The red copy that everything chosen leaves behind it, like the logo.
+pub const GHOST: Color32 = Color32::from_rgba_premultiplied(128, 20, 14, 190);
+const SLAB_GHOST: Color32 = Color32::from_rgba_premultiplied(74, 12, 9, 205);
+pub const ON_SLAB: Color32 = Color32::from_rgb(0xFB, 0xF3, 0xE9);
+pub const ON_SLAB_MUTED: Color32 = Color32::from_rgb(0xEB, 0xC4, 0xBA);
+pub const ERROR: Color32 = Color32::from_rgb(0xFF, 0x86, 0x76);
+pub const WARN: Color32 = Color32::from_rgb(0xE8, 0xB9, 0x60);
+pub(super) const SEARCH_HEIGHT: f32 = 34.0;
+pub(super) const SEARCH_OUTER_HEIGHT: f32 = SEARCH_HEIGHT;
+pub const TITLE_BAR_HEIGHT: f32 = 34.0;
+
 pub(super) fn gamerscore_icon(ui: &egui::Ui, rect: egui::Rect) {
     egui::Image::new(egui::include_image!("../../assets/img/gamerscore.svg"))
         .fit_to_exact_size(rect.size())
@@ -53,12 +59,10 @@ fn input_field(
     search: bool,
 ) -> egui::Response {
     let icon = if search { 16.0 } else { 0.0 };
-    let inner = width - 24.0;
-    egui::Frame::new()
+    let inner = width - 20.0;
+    let field = egui::Frame::new()
         .fill(CARD)
-        .stroke(Stroke::new(1.0, BORDER))
-        .corner_radius(CornerRadius::same(RADIUS))
-        .inner_margin(egui::Margin::symmetric(12, 0))
+        .inner_margin(egui::Margin::symmetric(10, 0))
         .show(ui, |ui| {
             ui.set_width(inner);
             ui.set_max_height(SEARCH_HEIGHT);
@@ -84,8 +88,88 @@ fn input_field(
                 )
             })
             .inner
-        })
-        .inner
+        });
+    let line = if field.inner.has_focus() {
+        Stroke::new(2.0, ACCENT)
+    } else {
+        Stroke::new(1.0, TEXT)
+    };
+    let rect = field.response.rect;
+    ui.painter()
+        .hline(rect.x_range(), rect.bottom() - line.width / 2.0, line);
+    field.inner
+}
+
+/// A red slab with its ghost: whatever is chosen or meant to be pressed.
+pub(super) fn slab(ui: &egui::Ui, rect: egui::Rect, ghost: f32) {
+    offset_rect(ui, rect, ghost, SLAB, SLAB_GHOST);
+}
+
+/// A dark slab to read on, with a red ghost.
+pub(super) fn panel(ui: &egui::Ui, rect: egui::Rect, ghost: f32) {
+    offset_rect(ui, rect, ghost, SHADE, SLAB);
+}
+
+fn offset_rect(ui: &egui::Ui, rect: egui::Rect, ghost: f32, fill: Color32, behind: Color32) {
+    let painter = ui.painter();
+    painter.rect_filled(
+        rect.translate(egui::vec2(ghost, -ghost * 0.6)),
+        CornerRadius::ZERO,
+        behind,
+    );
+    painter.rect_filled(rect, CornerRadius::ZERO, fill);
+}
+
+/// Text with the same ghost behind it.
+pub(super) fn ghost_text(
+    ui: &egui::Ui,
+    pos: egui::Pos2,
+    anchor: egui::Align2,
+    text: &str,
+    font: egui::FontId,
+    ghost: f32,
+) -> egui::Rect {
+    let painter = ui.painter();
+    painter.text(
+        pos + egui::vec2(ghost, -ghost * 0.5),
+        anchor,
+        text,
+        font.clone(),
+        GHOST,
+    );
+    painter.text(pos, anchor, text, font, TEXT)
+}
+
+/// A heading that takes up one line and is cut when it is too long.
+pub(super) fn heading(ui: &mut egui::Ui, text: &str, size: f32) {
+    let width = ui.available_width();
+    let galley = fit_line(ui, text, title(size), TEXT, width);
+    let (rect, response) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
+    let ghost = fit_line(ui, text, title(size), GHOST, width);
+    let shift = size / 14.0;
+    ui.painter()
+        .galley(rect.min + egui::vec2(shift, -shift * 0.5), ghost, GHOST);
+    ui.painter().galley(rect.min, galley, TEXT);
+}
+
+/// True when the key was pressed while nothing is being typed or focused.
+pub(super) fn pressed(ui: &egui::Ui, key: egui::Key) -> bool {
+    ui.memory(|memory| memory.focused().is_none())
+        && ui.input(|input| input.modifiers.is_none() && input.key_pressed(key))
+}
+
+/// Scrolls just far enough to show the part of a list between two heights.
+pub(super) fn keep_in_view<R>(
+    ctx: &egui::Context,
+    mut list: egui::scroll_area::ScrollAreaOutput<R>,
+    top: f32,
+    bottom: f32,
+) {
+    let height = list.inner_rect.height();
+    list.state.offset.y = list.state.offset.y.min(top).max(bottom - height);
+    list.state.store(ctx, list.id);
+    ctx.request_repaint();
 }
 
 /// The main action of a page.
@@ -117,14 +201,14 @@ fn button(
 ) -> egui::Response {
     let color = match (enabled, primary) {
         (false, _) => MUTED,
-        (true, true) => ON_ACCENT,
+        (true, true) => ON_SLAB,
         (true, false) => TEXT,
     };
     let galley = ui
         .painter()
         .layout_no_wrap(label.to_owned(), bold(13.5), color);
     let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(galley.size().x + 28.0, height),
+        egui::vec2(galley.size().x + 30.0, height),
         if enabled {
             egui::Sense::click()
         } else {
@@ -132,20 +216,27 @@ fn button(
         },
     );
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
-    let hovered = enabled && response.hovered();
-    let fill = match (enabled && primary, hovered) {
-        (true, true) => ACCENT_HOVER,
-        (true, false) => ACCENT,
-        (false, true) => CARD_RAISED,
-        (false, false) => CARD_HOVER,
-    };
-    ui.painter()
-        .rect_filled(rect, CornerRadius::same(RADIUS), fill);
-    if response.has_focus() {
+    let hot = enabled && (response.hovered() || response.has_focus());
+    let ghost = if hot { 5.0 } else { 3.0 };
+    if enabled && primary {
+        slab(ui, rect, ghost);
+    } else {
+        if hot {
+            ui.painter()
+                .rect_filled(rect, CornerRadius::ZERO, CARD_HOVER);
+        }
         ui.painter().rect_stroke(
             rect,
-            CornerRadius::same(RADIUS),
-            Stroke::new(1.5, TEXT),
+            CornerRadius::ZERO,
+            Stroke::new(1.0, if enabled { TEXT } else { MUTED }),
+            egui::StrokeKind::Inside,
+        );
+    }
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            rect.shrink(2.0),
+            CornerRadius::ZERO,
+            Stroke::new(1.0, color),
             egui::StrokeKind::Inside,
         );
     }
@@ -165,67 +256,70 @@ pub(super) fn segments<T: Copy + PartialEq>(
     choices: &[(T, &str)],
     height: f32,
 ) {
-    egui::Frame::new()
-        .fill(CARD)
-        .stroke(Stroke::new(1.0, BORDER))
-        .corner_radius(CornerRadius::same(RADIUS))
-        .inner_margin(egui::Margin::same(3))
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            for (choice, label) in choices {
-                let selected = value == choice;
-                let color = if selected { TEXT } else { MUTED };
-                let galley = ui
-                    .painter()
-                    .layout_no_wrap((*label).to_owned(), bold(13.0), color);
-                let (rect, response) = ui.allocate_exact_size(
-                    egui::vec2(galley.size().x + 24.0, height - 6.0),
-                    egui::Sense::click(),
-                );
-                response.widget_info(|| {
-                    egui::WidgetInfo::selected(
-                        egui::WidgetType::SelectableLabel,
-                        true,
-                        selected,
-                        *label,
-                    )
-                });
-                if selected || response.hovered() {
-                    let fill = if selected { CARD_RAISED } else { CARD_HOVER };
-                    ui.painter()
-                        .rect_filled(rect, CornerRadius::same(RADIUS - 2), fill);
-                }
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        for (choice, label) in choices {
+            let selected = value == choice;
+            let color = if selected { ON_SLAB } else { TEXT };
+            let galley = ui
+                .painter()
+                .layout_no_wrap((*label).to_owned(), bold(13.0), color);
+            let (rect, response) = ui.allocate_exact_size(
+                egui::vec2(galley.size().x + 24.0, height),
+                egui::Sense::click(),
+            );
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(
+                    egui::WidgetType::SelectableLabel,
+                    true,
+                    selected,
+                    *label,
+                )
+            });
+            if selected {
+                slab(ui, rect, 3.0);
+            } else if response.hovered() || response.has_focus() {
                 ui.painter()
-                    .galley(rect.center() - galley.size() / 2.0, galley, color);
-                if response
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .clicked()
-                {
-                    *value = *choice;
-                }
+                    .rect_filled(rect, CornerRadius::ZERO, CARD_HOVER);
             }
-        });
+            ui.painter()
+                .galley(rect.center() - galley.size() / 2.0, galley, color);
+            if response
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .clicked()
+            {
+                *value = *choice;
+            }
+        }
+    });
 }
 
+/// "Off On", with the one that counts in black.
 pub(super) fn switch(ui: &mut egui::Ui, label: &str, value: &mut bool) -> bool {
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(36.0, 20.0), egui::Sense::click());
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(72.0, 22.0), egui::Sense::click());
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, *value, label)
     });
-    let fill = if *value { ACCENT } else { CARD_RAISED };
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::same(10), fill);
-    let knob = if *value { ON_ACCENT } else { MUTED };
-    let knob_x = if *value {
-        rect.right() - 10.0
-    } else {
-        rect.left() + 10.0
-    };
-    ui.painter()
-        .circle_filled(egui::pos2(knob_x, rect.center().y), 7.0, knob);
     let toggled = response.clicked();
     if toggled {
         *value = !*value;
+    }
+    if response.hovered() || response.has_focus() {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::ZERO, CARD_HOVER);
+    }
+    let (off, on) = rect.split_left_right_at_fraction(0.5);
+    for (half, text, chosen) in [(off, "Off", !*value), (on, "On", *value)] {
+        if chosen {
+            slab(ui, half, 2.0);
+        }
+        ui.painter().text(
+            half.center(),
+            egui::Align2::CENTER_CENTER,
+            text,
+            bold(12.0),
+            if chosen { ON_SLAB } else { MUTED },
+        );
     }
     response.on_hover_cursor(egui::CursorIcon::PointingHand);
     toggled
@@ -271,13 +365,13 @@ pub(super) fn fit_line(
     ui.painter().layout_job(job)
 }
 
-pub(super) fn cover(ui: &egui::Ui, rect: egui::Rect, url: Option<String>, radius: CornerRadius) {
-    ui.painter().rect_filled(rect, radius, CARD_RAISED);
+pub(super) fn cover(ui: &egui::Ui, rect: egui::Rect, url: Option<String>) {
+    ui.painter()
+        .rect_filled(rect, CornerRadius::ZERO, CARD_RAISED);
     let icon = egui::Vec2::splat((rect.width() * 0.22).clamp(18.0, 40.0));
     match url {
         Some(url) => egui::Image::from_uri(url)
             .fit_to_exact_size(rect.size())
-            .corner_radius(radius)
             .paint_at(ui, rect),
         None => Lucide::Gamepad2
             .size(icon.x)
@@ -289,14 +383,16 @@ pub(super) fn cover(ui: &egui::Ui, rect: egui::Rect, url: Option<String>, radius
 }
 
 pub(super) fn progress_bar(ui: &egui::Ui, rect: egui::Rect, fraction: f32) {
-    let radius = CornerRadius::same((rect.height() / 2.0) as u8);
-    ui.painter().rect_filled(rect, radius, CARD_RAISED);
-    let fraction = fraction.clamp(0.0, 1.0);
-    if fraction > 0.0 {
-        let mut fill = rect;
-        fill.set_width((rect.width() * fraction).max(rect.height()));
-        ui.painter().rect_filled(fill, radius, ACCENT);
-    }
+    ui.painter().rect_filled(rect, CornerRadius::ZERO, BORDER);
+    let mut fill = rect;
+    fill.set_width(rect.width() * fraction.clamp(0.0, 1.0));
+    ui.painter().rect_filled(fill, CornerRadius::ZERO, ACCENT);
+}
+
+/// A thin line between two rows.
+pub(super) fn rule(ui: &egui::Ui, rect: egui::Rect) {
+    ui.painter()
+        .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, BORDER));
 }
 
 pub fn apply(ctx: &egui::Context) {
@@ -306,12 +402,20 @@ pub fn apply(ctx: &egui::Context) {
         style.spacing.item_spacing = egui::vec2(8.0, 6.0);
         style.spacing.window_margin = egui::Margin::same(16);
         style.spacing.button_padding = egui::vec2(12.0, 8.0);
+        style
+            .text_styles
+            .insert(egui::TextStyle::Heading, title(20.0));
     });
     install_fonts(ctx);
 }
 
 pub(super) fn bold(size: f32) -> egui::FontId {
     egui::FontId::new(size, egui::FontFamily::Name("Bold".into()))
+}
+
+/// Names and headings, in the typeface of the logo.
+pub(super) fn title(size: f32) -> egui::FontId {
+    egui::FontId::new(size, egui::FontFamily::Name("Title".into()))
 }
 
 // Windows' own typeface. egui's stays behind it for the characters it lacks.
@@ -355,18 +459,19 @@ fn install_fonts(ctx: &egui::Context) {
             .or_default()
             .push(name.into());
     }
+    fonts.font_data.insert(
+        "Bodoni".into(),
+        egui::FontData::from_static(include_bytes!("../../assets/fonts/BodoniModa.ttf")).into(),
+    );
+    let mut title = bold.clone();
+    title.insert(0, "Bodoni".into());
+    fonts
+        .families
+        .insert(egui::FontFamily::Name("Title".into()), title);
     fonts
         .families
         .insert(egui::FontFamily::Name("Bold".into()), bold);
     ctx.set_fonts(fonts);
-}
-
-pub(super) fn card_frame() -> egui::Frame {
-    egui::Frame::new()
-        .fill(CARD)
-        .stroke(Stroke::new(1.0, CARD_BORDER))
-        .corner_radius(CornerRadius::same(CARD_RADIUS))
-        .inner_margin(egui::Margin::same(16))
 }
 
 fn visuals() -> Visuals {
@@ -375,25 +480,26 @@ fn visuals() -> Visuals {
     visuals.weak_text_color = Some(MUTED);
     visuals.hyperlink_color = ACCENT;
     visuals.panel_fill = CANVAS;
-    visuals.window_fill = CARD;
+    visuals.window_fill = RAISED;
     visuals.window_stroke = Stroke::new(1.0, BORDER);
-    visuals.window_corner_radius = CornerRadius::same(CARD_RADIUS);
-    visuals.menu_corner_radius = CornerRadius::same(RADIUS);
+    visuals.window_corner_radius = CornerRadius::ZERO;
+    visuals.menu_corner_radius = CornerRadius::ZERO;
     visuals.window_shadow = egui::Shadow {
-        offset: [0, 10],
-        blur: 28,
+        offset: [7, -5],
+        blur: 0,
         spread: 0,
-        color: Color32::from_black_alpha(110),
+        color: SLAB,
     };
-    visuals.popup_shadow = visuals.window_shadow;
-    visuals.extreme_bg_color = CARD;
+    visuals.popup_shadow = egui::Shadow {
+        offset: [4, -3],
+        ..visuals.window_shadow
+    };
+    visuals.extreme_bg_color = CARD_RAISED;
     visuals.text_edit_bg_color = Some(CARD);
     visuals.faint_bg_color = CARD_HOVER;
-    visuals.selection.bg_fill = ACCENT.gamma_multiply(0.35);
-    visuals.selection.stroke = Stroke::new(1.0, ACCENT);
+    visuals.selection.bg_fill = GHOST.gamma_multiply(0.6);
+    visuals.selection.stroke = Stroke::new(1.0, TEXT);
 
-    let radius = CornerRadius::same(RADIUS);
-    let border = Stroke::new(1.0, BORDER);
     for widget in [
         &mut visuals.widgets.noninteractive,
         &mut visuals.widgets.inactive,
@@ -401,23 +507,19 @@ fn visuals() -> Visuals {
         &mut visuals.widgets.active,
         &mut visuals.widgets.open,
     ] {
-        widget.corner_radius = radius;
-        widget.bg_stroke = border;
+        widget.corner_radius = CornerRadius::ZERO;
+        widget.bg_stroke = Stroke::new(1.0, TEXT);
+        widget.bg_fill = CARD_RAISED;
+        widget.weak_bg_fill = CARD_HOVER;
         widget.fg_stroke = Stroke::new(1.0, TEXT);
         widget.expansion = 0.0;
     }
-    visuals.widgets.noninteractive.bg_fill = CARD;
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, BORDER);
     visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, MUTED);
-    visuals.widgets.inactive.bg_fill = CARD_RAISED;
     visuals.widgets.inactive.weak_bg_fill = CARD;
-    visuals.widgets.hovered.bg_fill = CARD_HOVER;
-    visuals.widgets.hovered.weak_bg_fill = CARD_HOVER;
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, ACCENT.gamma_multiply(0.6));
+    visuals.widgets.inactive.bg_fill = MUTED;
+    visuals.widgets.hovered.bg_fill = TEXT;
     visuals.widgets.active.bg_fill = ACCENT;
-    visuals.widgets.active.weak_bg_fill = ACCENT;
-    visuals.widgets.active.bg_stroke = Stroke::new(1.0, ACCENT);
-    visuals.widgets.open.bg_fill = CARD;
-    visuals.widgets.open.weak_bg_fill = CARD;
 
     visuals
 }

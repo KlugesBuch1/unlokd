@@ -4,16 +4,16 @@ use eframe::egui::{self, Color32};
 use egui_lucide::Lucide;
 
 use super::UnlokdApp;
-use super::theme::{self, ACCENT, ERROR, GOLD, MUTED, TEXT, WARN};
+use super::games::title_name;
+use super::theme::{self, ERROR, MUTED, TEXT, WARN};
 use crate::xbox::achievements::{
     Achievement, ProgressState, ProgressStatus, TitleAchievements, UnlockStyle,
 };
 use crate::xbox::titles::{Title, TitleLookup, parse_title_id, single_title_id};
 
 const PARTIAL_NOTE: &str = "This game is only partially supported. Unlock is disabled for achievements that are not supported yet.";
-const CARD_H: f32 = 76.0;
-const CARD_GAP: f32 = 8.0;
-const MIN_CARD_W: f32 = 280.0;
+const ROW_H: f32 = 42.0;
+const PANEL_W: f32 = 304.0;
 const UNLOCK_ALL_GAP: std::time::Duration = std::time::Duration::from_secs(1);
 
 struct GameLoad {
@@ -121,6 +121,8 @@ pub(super) struct AchievementPage {
     board_error: Option<String>,
     filter: AchievementFilter,
     list_query: String,
+    /// The achievement shown large next to the list.
+    chosen: Option<String>,
     loading: bool,
     unlocking: Option<String>,
     unlock_error: Option<String>,
@@ -146,6 +148,7 @@ impl AchievementPage {
             board_error: None,
             filter: AchievementFilter::All,
             list_query: String::new(),
+            chosen: None,
             loading: false,
             unlocking: None,
             unlock_error: None,
@@ -325,14 +328,14 @@ impl UnlokdApp {
                 ui.ctx()
                     .request_repaint_after(std::time::Duration::from_secs(2));
             }
-            ui.add_space(12.0);
-            ui.label(egui::RichText::new(text).size(14.0).color(color));
+            ui.label(egui::RichText::new(text).size(13.0).color(color));
         }
-        ui.add_space(16.0);
+        ui.add_space(8.0);
         let loading = self.achievements_page.loading;
         let error = self.achievements_page.board_error.clone();
         let filter = self.achievements_page.filter;
         let mut list_query = self.achievements_page.list_query.clone();
+        let mut chosen = self.achievements_page.chosen.clone();
         let unlocking = self.achievements_page.unlocking.clone();
         let unlock_error = self.achievements_page.unlock_error.clone();
         let event_block = self.achievements_page.event_block.clone();
@@ -376,8 +379,15 @@ impl UnlokdApp {
                 supported_ids: supported_ids.as_ref(),
                 unlock_all,
             };
-            let (filter, clicked) =
-                paint_board(ui, &title, board, filter, &mut list_query, &board_ui);
+            let (filter, clicked) = paint_board(
+                ui,
+                &title,
+                board,
+                filter,
+                &mut list_query,
+                &mut chosen,
+                &board_ui,
+            );
             next_filter = filter;
             action = clicked;
         } else {
@@ -395,6 +405,7 @@ impl UnlokdApp {
         }
         self.achievements_page.filter = next_filter;
         self.achievements_page.list_query = list_query;
+        self.achievements_page.chosen = chosen;
         if retry {
             Some(BodyAction::Retry)
         } else {
@@ -421,6 +432,7 @@ impl UnlokdApp {
         self.achievements_page.board_error = None;
         self.achievements_page.filter = AchievementFilter::All;
         self.achievements_page.list_query.clear();
+        self.achievements_page.chosen = None;
         if self.signed_in_xuid().is_none() {
             self.achievements_page.cancel();
             self.achievements_page.selected = None;
@@ -951,6 +963,7 @@ fn paint_board(
     board: &TitleAchievements,
     filter: AchievementFilter,
     list_query: &mut String,
+    chosen: &mut Option<String>,
     state: &BoardUi<'_>,
 ) -> (AchievementFilter, Option<BodyAction>) {
     let header_action = game_header(ui, title, Some(board), state.unlock_all.as_ref());
@@ -973,6 +986,7 @@ fn paint_board(
         board,
         filter,
         list_query,
+        chosen,
         state.unlocking,
         state.event_block.is_none() && !bulk_running,
         state.supported_ids,
@@ -992,90 +1006,70 @@ fn game_header(
     board: Option<&TitleAchievements>,
     unlock_all: Option<&UnlockAllUi>,
 ) -> Option<UnlockAllAction> {
-    let width = ui.available_width();
     let mut action = None;
-    theme::card_frame().show(ui, |ui| {
-        ui.set_width((width - 34.0).max(0.0));
-        ui.horizontal_top(|ui| {
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(88.0, 88.0), egui::Sense::hover());
-            theme::cover(ui, rect, title.cover_url(), egui::CornerRadius::same(8));
-            ui.add_space(14.0);
-            ui.vertical(|ui| {
-                ui.set_width(ui.available_width());
-                let name = title
-                    .name
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|name| !name.is_empty())
-                    .unwrap_or("Unknown");
-                ui.label(
-                    egui::RichText::new(name)
-                        .font(theme::bold(20.0))
-                        .color(TEXT),
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(76.0, 80.0), egui::Sense::hover());
+        let cover = rect.with_min_y(rect.top() + 4.0);
+        theme::slab(ui, cover, 4.0);
+        theme::cover(ui, cover.shrink(3.0), title.cover_url());
+        ui.add_space(14.0);
+        let reserve = if unlock_all.is_some() { 210.0 } else { 0.0 };
+        ui.vertical(|ui| {
+            ui.set_width((ui.available_width() - reserve).max(120.0));
+            ui.spacing_mut().item_spacing.y = 3.0;
+            theme::heading(ui, title_name(title), 28.0);
+            let id = title.title_id.as_deref().filter(|id| !id.is_empty());
+            let mut facts = Vec::new();
+            if let Some(board) = board {
+                facts.push(board.unlocked_label());
+                facts.push(format!("{} G", board.gamerscore_label()));
+            }
+            facts.extend(id.map(|id| format!("Title ID {id}")));
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(facts.join("  ·  "))
+                        .size(13.0)
+                        .color(MUTED),
+                )
+                .truncate(),
+            );
+            if let Some(board) = board {
+                ui.add_space(5.0);
+                let (bar, _) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width(), 5.0),
+                    egui::Sense::hover(),
                 );
-                if let Some(id) = title.title_id.as_deref().filter(|id| !id.is_empty()) {
-                    ui.label(egui::RichText::new(id).size(13.0).color(MUTED));
-                }
-                if let Some(board) = board {
-                    ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 6.0;
-                        let mark = 16.0;
-                        let (rect, _) =
-                            ui.allocate_exact_size(egui::vec2(mark, mark), egui::Sense::hover());
-                        theme::gamerscore_icon(ui, rect);
-                        ui.label(
-                            egui::RichText::new(board.gamerscore_label())
-                                .font(theme::bold(14.0))
-                                .color(TEXT),
-                        );
-                        ui.add_space(14.0);
-                        ui.label(
-                            egui::RichText::new(board.unlocked_label())
-                                .size(14.0)
-                                .color(MUTED),
-                        );
-                    });
-                    ui.add_space(8.0);
-                    let (rect, _) = ui.allocate_exact_size(
-                        egui::vec2(ui.available_width(), 6.0),
-                        egui::Sense::hover(),
-                    );
-                    theme::progress_bar(ui, rect, board.progress_fraction());
-                    if let Some(unlock_all) = unlock_all {
-                        ui.add_space(10.0);
-                        action = unlock_all_row(ui, unlock_all);
-                    }
-                }
-            });
+                theme::progress_bar(ui, bar, board.progress_fraction());
+            }
         });
+        if let Some(unlock_all) = unlock_all {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_space(8.0);
+                action = unlock_all_row(ui, unlock_all);
+            });
+        }
     });
     action
 }
 
 fn unlock_all_row(ui: &mut egui::Ui, state: &UnlockAllUi) -> Option<UnlockAllAction> {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
-        if let Some((done, total)) = state.running {
-            ui.label(
-                egui::RichText::new(format!("Unlocking {done} of {total}…"))
-                    .size(13.0)
-                    .color(MUTED),
-            );
-            return theme::plain_button(ui, "Stop", true, 34.0)
-                .clicked()
-                .then_some(UnlockAllAction::Stop);
-        }
-        theme::primary_button(ui, "Unlock all", state.ready, 34.0)
-            .on_hover_text(
-                state
-                    .hint
-                    .unwrap_or("Unlocks every locked achievement for this game."),
-            )
-            .clicked()
-            .then_some(UnlockAllAction::Start)
-    })
-    .inner
+    if let Some((done, total)) = state.running {
+        let stop = theme::plain_button(ui, "Stop", true, 34.0).clicked();
+        ui.label(
+            egui::RichText::new(format!("Unlocking {done} of {total}…"))
+                .size(13.0)
+                .color(MUTED),
+        );
+        return stop.then_some(UnlockAllAction::Stop);
+    }
+    theme::primary_button(ui, "Unlock all", state.ready, 34.0)
+        .on_hover_text(
+            state
+                .hint
+                .unwrap_or("Unlocks every locked achievement for this game."),
+        )
+        .clicked()
+        .then_some(UnlockAllAction::Start)
 }
 
 fn filter_row(
@@ -1096,6 +1090,7 @@ fn achievement_list(
     board: &TitleAchievements,
     filter: AchievementFilter,
     list_query: &str,
+    chosen: &mut Option<String>,
     unlocking: Option<&str>,
     unlocks_enabled: bool,
     supported_ids: Option<&HashSet<String>>,
@@ -1116,41 +1111,74 @@ fn achievement_list(
         return None;
     }
 
-    let width = ui.available_width();
-    let cols = column_count(width);
-    let card_w = ((width - CARD_GAP * (cols.saturating_sub(1) as f32)) / cols as f32).floor();
-    let rows = matched.len().div_ceil(cols);
+    let mut index = chosen
+        .as_deref()
+        .and_then(|id| matched.iter().position(|achievement| achievement.id == id))
+        .or_else(|| {
+            matched
+                .iter()
+                .position(|achievement| !achievement.is_unlocked())
+        })
+        .unwrap_or(0);
+    let step = if theme::pressed(ui, egui::Key::ArrowDown) {
+        (index + 1 < matched.len()).then_some(index + 1)
+    } else if theme::pressed(ui, egui::Key::ArrowUp) {
+        index.checked_sub(1)
+    } else {
+        None
+    };
+    index = step.unwrap_or(index);
+
+    let supported = |achievement: &Achievement| {
+        supported_ids.is_none_or(|ids| ids.contains(achievement.id.as_str()))
+    };
+    let state = |achievement: &Achievement| UnlockState {
+        pending: unlocking == Some(achievement.id.as_str()),
+        supported: supported(achievement),
+        enabled: unlocks_enabled && supported(achievement),
+    };
     let mut unlock = None;
-    ui.spacing_mut().item_spacing.y = CARD_GAP;
-    egui::ScrollArea::vertical()
-        .id_salt("achievement_cards")
-        .auto_shrink([false, false])
-        .show_rows(ui, CARD_H, rows, |ui, range| {
-            for row in range {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = CARD_GAP;
-                    for col in 0..cols {
-                        let index = row * cols + col;
-                        if let Some(achievement) = matched.get(index) {
-                            let pending = unlocking == Some(achievement.id.as_str());
-                            let supported = supported_ids
-                                .is_none_or(|ids| ids.contains(achievement.id.as_str()));
-                            if achievement_card(
-                                ui,
-                                achievement,
-                                card_w,
-                                pending,
-                                unlocks_enabled && supported,
-                                supported,
-                            ) {
-                                unlock = Some(achievement.id.clone());
-                            }
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+        let list_w = ui.available_width() - PANEL_W - 28.0;
+        let size = egui::vec2(list_w, ui.available_height());
+        ui.allocate_ui_with_layout(size, egui::Layout::top_down(egui::Align::Min), |ui| {
+            let list = egui::ScrollArea::vertical()
+                .id_salt("achievement_rows")
+                .auto_shrink([false, false])
+                .show_rows(ui, ROW_H, matched.len(), |ui, range| {
+                    for row in range {
+                        let achievement = matched[row];
+                        let (clicked, wanted) =
+                            achievement_row(ui, achievement, row == index, state(achievement));
+                        if clicked {
+                            index = row;
+                        }
+                        if wanted {
+                            unlock = Some(achievement.id.clone());
                         }
                     }
                 });
+            if step.is_some() {
+                let top = index as f32 * ROW_H;
+                theme::keep_in_view(ui.ctx(), list, top, top + ROW_H);
             }
         });
+        ui.add_space(14.0);
+        let achievement = matched[index];
+        if achievement_panel(ui, achievement, state(achievement)) {
+            unlock = Some(achievement.id.clone());
+        }
+    });
+    *chosen = Some(matched[index].id.clone());
     unlock
+}
+
+#[derive(Clone, Copy)]
+struct UnlockState {
+    pending: bool,
+    supported: bool,
+    enabled: bool,
 }
 
 fn matches_text(achievement: &Achievement, needle: &str) -> bool {
@@ -1165,217 +1193,200 @@ fn matches_text(achievement: &Achievement, needle: &str) -> bool {
             .contains(needle)
 }
 
-fn column_count(width: f32) -> usize {
-    if width < 560.0 {
-        return 1;
-    }
-    let cols = ((width + CARD_GAP) / (MIN_CARD_W + CARD_GAP)).floor() as usize;
-    cols.clamp(2, 4)
-}
-
-fn achievement_card(
+/// Whether the row was clicked, and whether its Unlock was.
+fn achievement_row(
     ui: &mut egui::Ui,
     achievement: &Achievement,
-    card_w: f32,
-    pending: bool,
-    unlocks_enabled: bool,
-    supported: bool,
-) -> bool {
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(card_w, CARD_H), egui::Sense::hover());
+    chosen: bool,
+    state: UnlockState,
+) -> (bool, bool) {
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), ROW_H),
+        egui::Sense::click(),
+    );
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::WidgetType::SelectableLabel,
+            true,
+            chosen,
+            &achievement.name,
+        )
+    });
     let unlocked = achievement.is_unlocked();
-    let fill = if response.hovered() {
-        theme::CARD_HOVER
-    } else if unlocked {
-        theme::SIDEBAR
+    // Room for the ghost, and for the scroll bar.
+    let rect = rect.with_max_x(rect.right() - 14.0);
+    let pointed = ui.rect_contains_pointer(rect);
+    let (color, detail) = if chosen {
+        theme::slab(ui, rect.shrink2(egui::vec2(0.0, 3.0)), 4.0);
+        (theme::ON_SLAB, theme::ON_SLAB_MUTED)
     } else {
-        theme::CARD
+        if pointed || response.has_focus() {
+            ui.painter()
+                .rect_filled(rect, egui::CornerRadius::ZERO, theme::CARD_HOVER);
+        }
+        theme::rule(ui, rect);
+        (if unlocked { MUTED } else { TEXT }, MUTED)
     };
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::same(10), fill);
 
-    let inner = rect.shrink2(egui::vec2(10.0, 8.0));
-    let icon = 44.0;
-    let icon_rect = egui::Rect::from_min_size(
-        egui::pos2(inner.left(), inner.center().y - icon / 2.0),
-        egui::vec2(icon, icon),
+    let middle = rect.center().y;
+    let icon = egui::Rect::from_center_size(
+        egui::pos2(rect.left() + 24.0, middle),
+        egui::vec2(28.0, 28.0),
     );
-    paint_icon(ui, icon_rect, achievement.icon_url.as_deref(), unlocked);
-
-    let text_left = icon_rect.right() + 10.0;
-    let text_width = (inner.right() - text_left).max(40.0);
-    let badge_color = if unlocked { MUTED } else { GOLD };
-    let badge_galley = ui.painter().layout_no_wrap(
-        achievement.gamerscore.to_string(),
-        egui::FontId::proportional(12.0),
-        badge_color,
-    );
-    let mark = 13.0;
-    let score_w = mark + 4.0 + badge_galley.size().x;
-    let button_w = 72.0_f32;
-    let button_h = 22.0_f32;
-    let show_unlock = !unlocked;
-    let right_w = if show_unlock {
-        button_w.max(score_w)
-    } else {
-        score_w
+    paint_icon(ui, icon, achievement.icon_url.as_deref(), chosen);
+    let mut right = rect.right() - 12.0;
+    let mut column = |text: String, width: f32, font: egui::FontId, color: Color32| {
+        ui.painter().text(
+            egui::pos2(right, middle),
+            egui::Align2::RIGHT_CENTER,
+            text,
+            font,
+            color,
+        );
+        right -= width;
     };
-    let name_w = (text_width - right_w - 8.0).max(24.0);
-    let name_color = if unlocked { theme::MUTED } else { TEXT };
-    let name = theme::fit_line(ui, &achievement.name, theme::bold(13.5), name_color, name_w);
-    let name_y = inner.top();
-    ui.painter()
-        .galley(egui::pos2(text_left, name_y), name, name_color);
-    let row_center = name_y + 8.0;
-    let score_right = inner.right();
-    let mark_rect = egui::Rect::from_center_size(
-        egui::pos2(
-            score_right - badge_galley.size().x - 4.0 - mark / 2.0,
-            row_center,
-        ),
-        egui::vec2(mark, mark),
-    );
-    theme::gamerscore_icon(ui, mark_rect);
-    ui.painter().galley(
-        egui::pos2(
-            mark_rect.right() + 4.0,
-            row_center - badge_galley.size().y / 2.0,
-        ),
-        badge_galley,
-        badge_color,
-    );
-
-    let detail = if unlocked {
-        theme::MUTED.gamma_multiply(0.75)
-    } else {
-        MUTED
-    };
-    let description = achievement.shown_description().replace(['\n', '\r'], " ");
-    let description = if description.trim().is_empty() {
-        " "
-    } else {
-        description.as_str()
-    };
-    let description = theme::fit_line(
-        ui,
-        description,
-        egui::FontId::proportional(12.0),
-        detail,
-        name_w,
-    );
-    ui.painter()
-        .galley(egui::pos2(text_left, name_y + 20.0), description, detail);
-
-    let meta_w = if show_unlock {
-        (text_width - button_w - 6.0).max(24.0)
-    } else {
-        text_width
-    };
-    let meta = theme::fit_line(
-        ui,
-        &meta_line(achievement),
-        egui::FontId::proportional(11.0),
-        detail,
-        meta_w,
-    );
-    ui.painter()
-        .galley(egui::pos2(text_left, name_y + 38.0), meta, detail);
+    let score = format!("{} G", achievement.gamerscore);
+    column(score, 58.0, theme::bold(13.0), color);
+    let rarity = achievement
+        .rarity
+        .as_ref()
+        .and_then(|rarity| rarity.percentage);
+    let small = egui::FontId::proportional(12.5);
+    let rarity = rarity.map_or(String::new(), |percentage| format!("{percentage:.1}%"));
+    column(rarity, 60.0, small, detail);
 
     let mut unlock = false;
-    if show_unlock {
-        let button = egui::Rect::from_min_size(
-            egui::pos2(inner.right() - button_w, name_y + 34.0),
-            egui::vec2(button_w, button_h),
+    if pointed && !chosen && !unlocked && state.enabled && !state.pending {
+        let button = egui::Rect::from_min_max(
+            egui::pos2(right - 66.0, middle - 13.0),
+            egui::pos2(right, middle + 13.0),
         );
-        let click = ui.interact(
-            button,
-            ui.id().with(("unlock", &achievement.id)),
-            if unlocks_enabled {
-                egui::Sense::click()
-            } else {
-                egui::Sense::hover()
-            },
-        );
+        let id = ui.id().with(("unlock", &achievement.id));
+        let click = ui
+            .interact(button, id, egui::Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
         click.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::WidgetType::Button,
-                unlocks_enabled,
-                format!("Unlock {}", achievement.name),
-            )
+            let label = format!("Unlock {}", achievement.name);
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label)
         });
-        // Quiet until pointed at, since there is one of these on every card.
-        let hot = click.hovered() || click.has_focus();
-        let (fill, label) = if pending || !unlocks_enabled {
-            (theme::BORDER, MUTED)
-        } else if hot {
-            (ACCENT, theme::ON_ACCENT)
-        } else {
-            (ACCENT.gamma_multiply(0.16), ACCENT)
-        };
-        ui.painter()
-            .rect_filled(button, egui::CornerRadius::same(5), fill);
+        theme::slab(ui, button, if click.hovered() { 3.0 } else { 2.0 });
         ui.painter().text(
             button.center(),
             egui::Align2::CENTER_CENTER,
-            if pending { "…" } else { "Unlock" },
+            "Unlock",
             theme::bold(12.0),
-            label,
+            theme::ON_SLAB,
         );
-        let hovered = click.hovered();
-        let clicked = click.clicked();
-        if hovered && !pending && unlocks_enabled {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        }
-        if !supported {
-            click.on_hover_text("Not supported yet");
-        }
-        unlock = unlocks_enabled && clicked && !pending;
+        right -= 78.0;
+        unlock = click.clicked();
     }
 
-    response.on_hover_text(hover_text(achievement));
+    let left = icon.right() + 12.0;
+    let width = right - left - 8.0;
+    let name = theme::fit_line(ui, &achievement.name, theme::title(16.5), color, width);
+    let place =
+        egui::Rect::from_min_size(egui::pos2(left, middle - name.size().y / 2.0), name.size());
+    ui.painter().galley(place.min, name, color);
+    if unlocked {
+        ui.painter()
+            .hline(place.x_range(), middle + 2.0, egui::Stroke::new(1.5, color));
+    }
+    let clicked = response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked();
+    (clicked, unlock)
+}
+
+/// The chosen achievement up close. True when it should be unlocked.
+fn achievement_panel(ui: &mut egui::Ui, achievement: &Achievement, state: UnlockState) -> bool {
+    let height = (ui.available_height() - 10.0).min(420.0);
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(PANEL_W, ui.available_height()),
+        egui::Sense::hover(),
+    );
+    let panel =
+        egui::Rect::from_min_size(rect.min + egui::vec2(0.0, 6.0), egui::vec2(PANEL_W, height));
+    theme::panel(ui, panel, 7.0);
+    let inner = panel.shrink(22.0);
+    let bottom = inner.with_min_y(inner.bottom() - 36.0);
+    let text = inner.with_max_y(bottom.top() - 10.0);
+    let mut unlock = false;
+    ui.scope_builder(egui::UiBuilder::new().max_rect(text), |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt(&achievement.id)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_width(inner.width());
+                ui.spacing_mut().item_spacing.y = 6.0;
+                ui.vertical(|ui| {
+                    if height > 260.0 {
+                        let size = egui::vec2(84.0, 84.0);
+                        let (icon, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                        paint_icon(ui, icon, achievement.icon_url.as_deref(), true);
+                        ui.add_space(8.0);
+                    }
+                    ui.label(egui::RichText::new(&achievement.name).font(theme::title(25.0)));
+                    let description = achievement.shown_description();
+                    if !description.trim().is_empty() {
+                        ui.label(egui::RichText::new(description).size(14.0));
+                    }
+                    ui.add_space(4.0);
+                    ui.label(
+                        egui::RichText::new(meta_line(achievement))
+                            .size(12.5)
+                            .color(MUTED),
+                    );
+                });
+            });
+    });
+    ui.scope_builder(egui::UiBuilder::new().max_rect(bottom), |ui| {
+        ui.horizontal_centered(|ui| {
+            if !achievement.is_unlocked() {
+                let label = if state.pending {
+                    "Unlocking…"
+                } else {
+                    "Unlock"
+                };
+                let ready = state.enabled && !state.pending;
+                let button = theme::primary_button(ui, label, ready, 36.0);
+                unlock = button.clicked();
+                if !state.supported {
+                    button.on_hover_text("Not supported yet");
+                }
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(
+                    egui::RichText::new(format!("{} G", achievement.gamerscore))
+                        .font(theme::title(25.0))
+                        .color(TEXT),
+                );
+            });
+        });
+    });
     unlock
 }
 
-fn paint_icon(ui: &egui::Ui, rect: egui::Rect, url: Option<&str>, unlocked: bool) {
+fn paint_icon(ui: &egui::Ui, rect: egui::Rect, url: Option<&str>, chosen: bool) {
     if let Some(url) = url {
         egui::Image::from_uri(url)
             .fit_to_exact_size(rect.size())
-            .corner_radius(8)
             .paint_at(ui, rect);
-    } else {
-        ui.painter().rect_filled(
-            rect,
-            egui::CornerRadius::same(theme::RADIUS),
-            theme::CARD_RAISED,
-        );
-        Lucide::Trophy
-            .size(18.0)
-            .color(MUTED)
-            .stroke_width(1.75)
-            .image()
-            .paint_at(
-                ui,
-                egui::Rect::from_center_size(rect.center(), egui::vec2(18.0, 18.0)),
-            );
+        return;
     }
-    if unlocked {
-        ui.painter().rect_filled(
-            rect,
-            egui::CornerRadius::same(theme::RADIUS),
-            Color32::from_rgba_unmultiplied(10, 12, 19, 120),
-        );
-    }
-}
-
-fn hover_text(achievement: &Achievement) -> String {
-    let mut text = achievement.name.clone();
-    let description = achievement.shown_description();
-    if !description.is_empty() {
-        text.push('\n');
-        text.push_str(description);
-    }
-    text.push('\n');
-    text.push_str(&meta_line(achievement));
-    text
+    let color = if chosen { TEXT } else { MUTED };
+    ui.painter().rect_stroke(
+        rect,
+        egui::CornerRadius::ZERO,
+        egui::Stroke::new(1.0, color),
+        egui::StrokeKind::Inside,
+    );
+    let size = rect.size() * 0.5;
+    Lucide::Trophy
+        .size(size.x)
+        .color(color)
+        .stroke_width(1.75)
+        .image()
+        .paint_at(ui, egui::Rect::from_center_size(rect.center(), size));
 }
 
 fn meta_line(achievement: &Achievement) -> String {

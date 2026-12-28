@@ -8,6 +8,9 @@ use crate::xbox::achievements::ProgressStatus;
 use crate::xbox::queue::{UnlockQueue, build_queue, load_queue, save_queue};
 use crate::xbox::titles::parse_title_id;
 
+const FORM_W: f32 = 312.0;
+const QUEUE_ROW_H: f32 = 44.0;
+
 struct ActiveWait {
     id: String,
     seconds: u64,
@@ -85,54 +88,77 @@ impl AutoUnlock {
     }
 }
 
+impl AutoUnlock {
+    pub(super) fn dialog_open(&self) -> bool {
+        self.delays_open || self.skips_open || self.partial_open
+    }
+}
+
 impl UnlokdApp {
+    /// What to unlock and how on the left, the way there on the right.
     pub(super) fn auto_unlock_page(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            let width = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0 - 2.0;
-            theme::search_field(ui, &mut self.auto.title_id, "Title ID", width);
-            theme::text_field(ui, &mut self.auto.gamertag, "Gamertag to follow", width);
+        self.ensure_saved_queue();
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let size = egui::vec2(FORM_W, ui.available_height());
+            ui.allocate_ui_with_layout(size, egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.set_width(FORM_W);
+                ui.spacing_mut().item_spacing.x = 8.0;
+                egui::ScrollArea::vertical()
+                    .id_salt("auto_form")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| self.auto_form(ui));
+            });
+            ui.add_space(40.0);
+            ui.vertical(|ui| {
+                let width = ui.available_width();
+                self.draw_queue_list(ui, width);
+            });
         });
-        ui.add_space(8.0);
+        self.delays_window(ui.ctx());
+        self.skips_window(ui.ctx());
+        self.partial_window(ui.ctx());
+    }
+
+    fn auto_form(&mut self, ui: &mut egui::Ui) {
         let mut build = false;
         let mut edit = false;
         let mut skips = false;
+        let width = ui.available_width() - 12.0;
+        ui.add_space(4.0);
+        ui.label(egui::RichText::new("Title ID").size(13.0).color(MUTED));
+        theme::text_field(ui, &mut self.auto.title_id, "Title ID", width);
+        ui.add_space(6.0);
+        ui.label(
+            egui::RichText::new("Gamertag to follow")
+                .size(13.0)
+                .color(MUTED),
+        );
+        theme::text_field(ui, &mut self.auto.gamertag, "Gamertag", width);
+        ui.add_space(10.0);
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            if theme::primary_button(
-                ui,
-                "Build queue",
-                !self.auto.fetching && !self.auto.partial_open,
-                34.0,
-            )
-            .clicked()
-            {
-                build = true;
-            }
-            if theme::plain_button(ui, "Delays", !self.auto.fetching, 34.0).clicked() {
-                edit = true;
-            }
-            if theme::plain_button(ui, "Skips", !self.auto.fetching, 34.0).clicked() {
-                skips = true;
-            }
-            let mut options_changed = false;
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 16.0;
-                options_changed |= option(
-                    ui,
-                    "Stop when spoofing fails",
-                    &mut self.config.stop_on_spoof_fail,
-                );
-                let randomized =
-                    option(ui, "Random delays", &mut self.config.use_randomized_delays);
-                if randomized && !self.config.use_randomized_delays {
-                    self.clear_rolled_delays();
-                }
-                options_changed |= randomized;
-            });
-            if options_changed {
-                self.persist_config();
-            }
+            let ready = !self.auto.fetching && !self.auto.partial_open;
+            build = theme::primary_button(ui, "Build queue", ready, 34.0).clicked();
+            let idle = !self.auto.fetching;
+            edit = theme::plain_button(ui, "Delays", idle, 34.0).clicked();
+            skips = theme::plain_button(ui, "Skips", idle, 34.0).clicked();
         });
+        ui.add_space(12.0);
+
+        let mut changed = option(
+            ui,
+            "Stop when spoofing fails",
+            &mut self.config.stop_on_spoof_fail,
+        );
+        ui.add_space(4.0);
+        let randomized = option(ui, "Random delays", &mut self.config.use_randomized_delays);
+        if randomized && !self.config.use_randomized_delays {
+            self.clear_rolled_delays();
+        }
+        changed |= randomized;
+        if changed {
+            self.persist_config();
+        }
         if build {
             self.fetch_reference(ui.ctx().clone());
         }
@@ -143,12 +169,9 @@ impl UnlokdApp {
             self.open_skip_editor();
         }
         self.draw_queue_total(ui);
+        ui.add_space(12.0);
+        self.draw_start_stop(ui);
         self.draw_auto_status(ui);
-        self.ensure_saved_queue();
-        self.draw_queue_and_bar(ui);
-        self.delays_window(ui.ctx());
-        self.skips_window(ui.ctx());
-        self.partial_window(ui.ctx());
     }
 
     fn draw_queue_total(&mut self, ui: &mut egui::Ui) {
@@ -163,64 +186,57 @@ impl UnlokdApp {
         }
         let total = scheduled_seconds(entries);
         let run = pending_seconds(entries, self.config.use_randomized_delays);
-        let text = if self.config.use_randomized_delays {
-            format!(
-                "Total {}    randomized to {}    {}",
-                format_hms(total),
-                format_hms(randomized_seconds(entries)),
-                finish_stamp(run)
-            )
-        } else {
-            format!("Total {}    {}", format_hms(total), finish_stamp(run))
-        };
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_secs(1));
-        ui.add_space(10.0);
+        ui.add_space(14.0);
+        ui.horizontal(|ui| {
+            ui.set_min_height(30.0);
+            ui.label(egui::RichText::new("Total").size(13.0).color(MUTED));
+            let randomized = self.config.use_randomized_delays;
+            let mut text = egui::RichText::new(format_hms(total)).font(theme::title(22.0));
+            if randomized {
+                text = text.strikethrough().color(MUTED);
+            }
+            ui.label(text);
+            if randomized {
+                ui.label(
+                    egui::RichText::new(format_hms(randomized_seconds(entries)))
+                        .font(theme::title(22.0))
+                        .color(TEXT),
+                );
+            }
+        });
         ui.label(
-            egui::RichText::new(text)
-                .font(egui::FontId::proportional(14.0))
-                .color(TEXT),
+            egui::RichText::new(finish_stamp(run))
+                .size(13.0)
+                .color(MUTED),
         );
     }
 
-    fn draw_queue_and_bar(&mut self, ui: &mut egui::Ui) {
+    fn draw_start_stop(&mut self, ui: &mut egui::Ui) {
         if self.spoof.live {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(200));
         }
-        let width = ui.available_width();
-        let list_h = (ui.available_height() - 52.0).max(0.0);
-        ui.allocate_ui(egui::vec2(width, list_h), |ui| {
-            self.draw_queue_list(ui, width);
-        });
-        ui.add_space(8.0);
         let mut start = false;
         let mut stop = false;
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            if theme::primary_button(ui, "Start", !self.auto.running && !self.auto.fetching, 34.0)
-                .clicked()
-            {
-                start = true;
-            }
-            if theme::plain_button(ui, "Stop", self.auto.running || self.spoof.live, 34.0).clicked()
-            {
-                stop = true;
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let color = match self.spoof.code {
-                    Some(code) if (200..300).contains(&code) => TEXT,
-                    Some(_) => ERROR,
-                    None if self.spoof.live => TEXT,
-                    None => MUTED,
-                };
-                ui.label(
-                    egui::RichText::new(self.spoof_status_line())
-                        .font(egui::FontId::proportional(14.0))
-                        .color(color),
-                );
-            });
+            let ready = !self.auto.running && !self.auto.fetching;
+            start = theme::primary_button(ui, "Start", ready, 38.0).clicked();
+            let busy = self.auto.running || self.spoof.live;
+            stop = theme::plain_button(ui, "Stop", busy, 38.0).clicked();
         });
+        ui.add_space(6.0);
+        let color = match self.spoof.code {
+            Some(code) if !(200..300).contains(&code) => ERROR,
+            _ if self.spoof.live => TEXT,
+            _ => MUTED,
+        };
+        ui.label(
+            egui::RichText::new(self.spoof_status_line())
+                .size(13.0)
+                .color(color),
+        );
         if start {
             self.start_auto_unlock(ui.ctx().clone());
         }
@@ -269,16 +285,17 @@ impl UnlokdApp {
         if entries.is_empty() {
             return;
         }
-        ui.add_space(12.0);
+        let current = entries.iter().position(|entry| !entry.done && !entry.skip);
         let show_randomized = self.config.use_randomized_delays;
         let mut elapsed = 0_u64;
         let mut rolled_elapsed = 0_u64;
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
                 let row_w = ui.available_width();
                 let row_w = if row_w.is_finite() { row_w } else { width };
-                for entry in &entries {
+                for (index, entry) in entries.iter().enumerate() {
                     let (time, randomized) = if entry.skip {
                         ("Skipped".to_owned(), None)
                     } else {
@@ -286,23 +303,21 @@ impl UnlokdApp {
                         let randomized = if show_randomized {
                             entry.rolled_delay.map(|delay| {
                                 rolled_elapsed = rolled_elapsed.saturating_add(delay);
-                                format!("randomized to {}", format_hms(rolled_elapsed))
+                                format_hms(rolled_elapsed)
                             })
                         } else {
                             None
                         };
                         (format_hms(elapsed), randomized)
                     };
-                    queue_row(
-                        ui,
-                        row_w,
-                        &entry.name,
-                        &time,
-                        randomized.as_deref(),
-                        entry.skip,
-                        entry.done,
-                    );
-                    ui.add_space(8.0);
+                    let step = Step {
+                        first: index == 0,
+                        last: index + 1 == entries.len(),
+                        done: entry.done,
+                        skip: entry.skip,
+                        next: current == Some(index),
+                    };
+                    queue_row(ui, row_w, &entry.name, &time, randomized.as_deref(), step);
                 }
             });
     }
@@ -623,7 +638,7 @@ impl UnlokdApp {
                         .color(MUTED),
                 );
                 ui.add_space(8.0);
-                let list_height = (queue.entries.len().max(1) as f32 * 26.0).min(420.0);
+                let list_height = (queue.entries.len().max(1) as f32 * 30.0).min(420.0);
                 egui::ScrollArea::vertical()
                     .max_height(list_height)
                     .auto_shrink([false, false])
@@ -1210,102 +1225,100 @@ fn option(ui: &mut egui::Ui, label: &str, value: &mut bool) -> bool {
     .inner
 }
 
+#[derive(Clone, Copy)]
+struct Step {
+    first: bool,
+    last: bool,
+    done: bool,
+    skip: bool,
+    next: bool,
+}
+
+/// One stop on the way from the first unlock to the last.
 fn queue_row(
     ui: &mut egui::Ui,
     width: f32,
     name: &str,
     time: &str,
     randomized: Option<&str>,
-    skip: bool,
-    done: bool,
+    step: Step,
 ) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 52.0), egui::Sense::hover());
-    let (fill, name_color, time_color) = if done {
-        (ACCENT.gamma_multiply(0.14), ACCENT, ACCENT)
-    } else if skip {
-        (theme::SIDEBAR, MUTED, MUTED)
-    } else {
-        (theme::CARD, TEXT, TEXT)
-    };
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::same(10), fill);
-    if done {
-        let bar = egui::Rect::from_min_max(
-            rect.left_top() + egui::vec2(0.0, 10.0),
-            egui::pos2(rect.left() + 3.0, rect.bottom() - 10.0),
-        );
-        ui.painter()
-            .rect_filled(bar, egui::CornerRadius::same(2), ACCENT);
-    }
-    let inner = rect.shrink2(egui::vec2(16.0, 0.0));
-    let time_galley = ui
-        .painter()
-        .layout_job(egui::text::LayoutJob::single_section(
-            time.to_owned(),
-            egui::TextFormat {
-                font_id: egui::FontId::proportional(14.0),
-                color: if randomized.is_some() {
-                    MUTED
-                } else {
-                    time_color
-                },
-                strikethrough: if randomized.is_some() {
-                    egui::Stroke::new(1.0, MUTED)
-                } else {
-                    egui::Stroke::NONE
-                },
-                ..Default::default()
-            },
-        ));
-    let randomized_galley = randomized.map(|label| {
-        ui.painter().layout_no_wrap(
-            label.to_owned(),
-            egui::FontId::proportional(14.0),
-            time_color,
-        )
-    });
-    let randomized_width = randomized_galley
-        .as_ref()
-        .map(|galley| galley.size().x + 10.0)
-        .unwrap_or(0.0);
-    let time_width = time_galley.size().x + randomized_width;
-    let name_width = (inner.width() - time_width - 16.0).max(24.0);
-    let mut name_job = egui::text::LayoutJob::single_section(
-        name.replace(['\n', '\r'], " "),
-        egui::TextFormat {
-            font_id: egui::FontId::proportional(14.5),
-            color: name_color,
-            ..Default::default()
-        },
-    );
-    name_job.wrap.max_width = name_width;
-    name_job.wrap.max_rows = 1;
-    name_job.wrap.break_anywhere = true;
-    let name_galley = ui.painter().layout_job(name_job);
-    ui.painter().galley(
-        egui::pos2(inner.left(), inner.center().y - name_galley.size().y / 2.0),
-        name_galley,
-        name_color,
-    );
-    let time_x = inner.right() - time_width;
-    ui.painter().galley(
-        egui::pos2(time_x, inner.center().y - time_galley.size().y / 2.0),
-        time_galley,
-        if randomized.is_some() {
-            MUTED
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, QUEUE_ROW_H), egui::Sense::hover());
+    let middle = rect.center().y;
+    let stop = egui::pos2(rect.left() + 16.0, middle);
+    let painter = ui.painter();
+    let walked = egui::Stroke::new(2.0, ACCENT);
+    let ahead = egui::Stroke::new(1.0, MUTED);
+    // The way is red as far as it has been walked.
+    if !step.first {
+        let line = if step.done || step.next {
+            walked
         } else {
-            time_color
-        },
-    );
-    if let Some(galley) = randomized_galley {
-        ui.painter().galley(
-            egui::pos2(
-                inner.right() - galley.size().x,
-                inner.center().y - galley.size().y / 2.0,
-            ),
-            galley,
-            time_color,
+            ahead
+        };
+        painter.vline(stop.x, rect.top()..=middle, line);
+    }
+    if !step.last {
+        let line = if step.done { walked } else { ahead };
+        painter.vline(stop.x, middle..=rect.bottom(), line);
+    }
+    let (color, strike) = if step.next {
+        (theme::ON_SLAB, false)
+    } else if step.done || step.skip {
+        (MUTED, true)
+    } else {
+        (TEXT, false)
+    };
+    let inner = rect
+        .shrink2(egui::vec2(14.0, 0.0))
+        .with_min_x(rect.left() + 46.0);
+    if step.next {
+        let slab = inner.expand2(egui::vec2(12.0, -5.0));
+        theme::slab(ui, slab.with_max_x(rect.right() - 8.0), 4.0);
+        painter.circle(stop, 8.0, theme::RAISED, walked);
+        painter.circle_filled(stop, 4.0, ACCENT);
+    } else if step.done {
+        for side in [-1.0, 1.0] {
+            let arm = egui::vec2(5.0, 5.0 * side);
+            painter.line_segment([stop - arm, stop + arm], walked);
+        }
+    } else {
+        painter.circle(stop, 4.0, theme::RAISED, ahead);
+    }
+
+    let mut right = inner.right() - 8.0;
+    let mut times = vec![(randomized.unwrap_or(time), color, false)];
+    if randomized.is_some() {
+        let old = if step.next {
+            theme::ON_SLAB_MUTED
+        } else {
+            MUTED
+        };
+        times.push((time, old, true));
+    }
+    for (text, color, strike) in times {
+        let font = egui::FontId::proportional(13.5);
+        let galley = painter.layout_no_wrap(text.to_owned(), font, color);
+        let place = egui::Rect::from_min_size(
+            egui::pos2(right - galley.size().x, middle - galley.size().y / 2.0),
+            galley.size(),
         );
+        painter.galley(place.min, galley, color);
+        if strike {
+            painter.hline(place.x_range(), middle + 1.0, egui::Stroke::new(1.0, color));
+        }
+        right = place.left() - 12.0;
+    }
+
+    let width = right - inner.left() - 4.0;
+    let galley = theme::fit_line(ui, name, theme::title(17.0), color, width);
+    let place = egui::Rect::from_min_size(
+        egui::pos2(inner.left(), middle - galley.size().y / 2.0),
+        galley.size(),
+    );
+    painter.galley(place.min, galley, color);
+    if strike {
+        painter.hline(place.x_range(), middle + 2.0, egui::Stroke::new(1.5, color));
     }
 }
 
