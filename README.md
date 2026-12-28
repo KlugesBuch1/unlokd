@@ -5,9 +5,9 @@
 **An achievement unlocker for Xbox and PC games.**<br>
 Free, open source and written in Rust.
 
-[![Windows](https://img.shields.io/badge/platform-Windows-9a1610?style=flat-square&labelColor=0f0d0d)](#get-started)
-[![Rust](https://img.shields.io/badge/built%20with-Rust-9a1610?style=flat-square&labelColor=0f0d0d)](https://www.rust-lang.org)
-[![MIT](https://img.shields.io/badge/license-MIT-9a1610?style=flat-square&labelColor=0f0d0d)](LICENSE)
+[![Windows](https://img.shields.io/badge/platform-Windows-e9ece9?style=flat-square&labelColor=0a0c0c)](#get-started)
+[![Rust](https://img.shields.io/badge/built%20with-Rust-e9ece9?style=flat-square&labelColor=0a0c0c)](https://www.rust-lang.org)
+[![MIT](https://img.shields.io/badge/license-MIT-e9ece9?style=flat-square&labelColor=0a0c0c)](LICENSE)
 
 [**Download**](https://github.com/KlugesBuch1/unlokd/releases) &nbsp;·&nbsp; [Get started](#get-started) &nbsp;·&nbsp; [Supported games](#supported-games) &nbsp;·&nbsp; [FAQ](#faq) &nbsp;·&nbsp; [Build](#build-from-source)
 
@@ -142,4 +142,4 @@ The app is at `target\release\unlokd.exe`.
 
 ## License
 
-[MIT](LICENSE). The typeface of the headings is [Bodoni Moda](assets/fonts/BodoniModa-LICENSE.txt), under the SIL Open Font License.
+[MIT](LICENSE). The typeface of the headings is [Special Elite](assets/fonts/SpecialElite-LICENSE.txt), under the Apache License 2.0.
